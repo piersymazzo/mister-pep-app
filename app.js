@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.2.1';
+const VERSIONE = '1.3.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -325,9 +325,15 @@ VISTE.home = () => {
   const d = S.dati, oggi = OGGI();
   const cal = nostrePartiteCalendario().filter(c => c.data >= oggi).sort((a, b) => a.data.localeCompare(b.data));
   const app = d.partite.filter(p => p.data >= oggi).sort((a, b) => a.data.localeCompare(b.data));
-  let prossima = null;
-  if (app[0] && (!cal[0] || app[0].data <= cal[0].data)) prossima = { data: app[0].data, testo: `${app[0].casa ? 'AVB – ' + esc(app[0].avversario) : esc(app[0].avversario) + ' – AVB'}`, sotto: TIPI[app[0].tipo], link: `#partita/${app[0].id}` };
-  else if (cal[0]) prossima = { data: cal[0].data, testo: `${esc(nomeBreve(cal[0].casa))} – ${esc(nomeBreve(cal[0].ospite))}`, sotto: `${cal[0].giornata}ª giornata ${cal[0].fase === 'A' ? 'andata' : 'ritorno'}` };
+  // prossime partite: quelle inserite nell'app + quelle del calendario ufficiale non ancora inserite
+  const inApp = new Set(app.filter(p => p.giornata).map(p => p.giornata + p.fase));
+  const prossime = [
+    ...app.map(p => ({ data: p.data, avv: p.avversario, testo: `${p.casa ? 'AVB – ' + esc(p.avversario || '?') : esc(p.avversario || '?') + ' – AVB'}`,
+      sotto: [TIPI[p.tipo], p.giornata ? `${p.giornata}ª ${p.fase === 'A' ? 'andata' : 'ritorno'}` : '', p.casa ? 'in casa' : 'in trasferta'].filter(Boolean).join(' · '), link: `#partita/${p.id}` })),
+    ...cal.filter(c => !inApp.has(c.giornata + c.fase)).map(c => ({ data: c.data, avv: nomeBreve(eNoi(c.casa) ? c.ospite : c.casa),
+      testo: `${esc(nomeBreve(c.casa))} – ${esc(nomeBreve(c.ospite))}`, sotto: `Campionato · ${c.giornata}ª ${c.fase === 'A' ? 'andata' : 'ritorno'} · ${eNoi(c.casa) ? 'in casa' : 'in trasferta'}`, fixture: c })),
+  ].sort((x, y) => x.data.localeCompare(y.data)).slice(0, 2);
+  const prossima = prossime[0];
   const ultime = d.partite.filter(p => p.data < oggi && risultato(p)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 3);
   const cl = S.lnd.classifica?.righe || [];
   const pos = cl.findIndex(r => eNoi(r.squadra));
@@ -341,8 +347,16 @@ VISTE.home = () => {
   const sq = statSquadra(periodi()[0], 'tutte');
   return `
   <h1>Ciao Mister</h1>
-  ${prossima ? `<a class="card riga" href="${prossima.link || '#classifica'}" style="text-decoration:none;color:inherit">
-      <div><div class="sotto">Prossima partita · ${esc(prossima.sotto)}</div><b style="font-size:17px">${prossima.testo}</b><div class="sotto">${dataLunga(prossima.data)}</div></div></a>` : ''}
+  ${prossime.length ? `<h2 style="margin-top:4px">Prossime partite</h2><div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:12px">${prossime.map((x, i) => {
+    const pos = (S.lnd.classifica?.righe || []).findIndex(r => !eNoi(r.squadra) && stessoAvversario(r.squadra, x.avv || ''));
+    const r = pos >= 0 ? S.lnd.classifica.righe[pos] : null;
+    const sch = x.avv ? avversario(x.avv) : null, prec = x.avv ? precedenti(x.avv) : [];
+    const giorni = Math.round((new Date(x.data + 'T12:00') - new Date(oggi + 'T12:00')) / 864e5);
+    return `<a class="card" ${x.link ? `href="${x.link}"` : `href="#" data-act="apri-fixture" data-g="${x.fixture.giornata}" data-f="${x.fixture.fase}"`} style="text-decoration:none;color:inherit;margin:0">
+      <div class="sotto">${i ? 'Poi' : 'Prossima'} · ${esc(x.sotto)}</div>
+      <b style="font-size:17px">${x.testo}</b>
+      <div class="sotto">${dataLunga(x.data)} · ${giorni === 0 ? 'oggi' : giorni === 1 ? 'domani' : 'tra ' + giorni + ' giorni'}</div>
+      <div style="margin-top:6px">${r ? `<span class="badge">${pos + 1}º · ${r.pt} pt</span> ` : ''}${prec.length ? `<span class="badge ok">${prec.length} precedent${prec.length > 1 ? 'i' : 'e'}</span> ` : ''}${sch?.note ? '<span class="badge medio">scheda avversario</span>' : ''}</div></a>`; }).join('')}</div>` : ''}
   ${allarmi.join('')}
   <div class="griglia">
     ${pos >= 0 ? `<a class="kpi" href="#classifica" style="text-decoration:none"><b>${pos + 1}º</b><span>in classifica · ${cl[pos].pt} punti</span></a>` : ''}
@@ -683,6 +697,12 @@ const AZIONI = {
     const c = nostrePartiteCalendario().filter(c => c.data >= oggi && !fatte.has(c.giornata + c.fase)).sort((a, b) => a.data.localeCompare(b.data))[0];
     const p = { id: nuovoId('p'), data: c?.data || oggi, tipo: 'campionato', avversario: '', casa: true, gf: null, gs: null, giocatori: {} };
     if (c) Object.assign(p, { giornata: c.giornata, fase: c.fase, casa: eNoi(c.casa), avversario: nomeBreve(eNoi(c.casa) ? c.ospite : c.casa) });
+    S.dati.partite.push(p); modificato(p); location.hash = `partita/${p.id}`;
+  },
+  'apri-fixture': b => {
+    const c = nostrePartiteCalendario().find(f => f.giornata === +b.dataset.g && f.fase === b.dataset.f); if (!c) return;
+    const p = { id: nuovoId('p'), data: c.data, tipo: 'campionato', giornata: c.giornata, fase: c.fase, casa: eNoi(c.casa),
+      avversario: nomeBreve(eNoi(c.casa) ? c.ospite : c.casa), gf: null, gs: null, giocatori: {} };
     S.dati.partite.push(p); modificato(p); location.hash = `partita/${p.id}`;
   },
   convoca: b => {
