@@ -126,3 +126,18 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
   .conv, .intest { grid-template-columns: 1fr 40px 46px 40px 34px 34px 24px; gap: 3px; }
 }
 @media print { .menu, .barra { display: none; } body { padding: 0; } }
+
+/* tipi di partita nell'elenco */
+.voce.tipo-campionato { border-left: 4px solid var(--verde); }
+.voce.tipo-coppa { border-left: 4px solid #d99a00; background: #fff9ec; }
+.voce.tipo-amichevole { border-left: 4px solid #9aa3a0; }
+.voce.tipo-torneo { border-left: 4px solid #7a4fb5; }
+.badge.tipo.coppa { background: #fde9b8; color: #8a5d00; }
+.badge.tipo.amichevole { background: #eceeed; color: #555; }
+.badge.tipo.torneo { background: #ece3f7; color: #5b3590; }
+
+/* dettatura */
+.campo-voce { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: 13px; font-weight: 600; }
+.btn.mic.rec { background: #c0392b; color: #fff; border-color: #c0392b; animation: pulsa 1.2s infinite; }
+@keyframes pulsa { 50% { opacity: .65; } }
+.scelta-periodo { padding-bottom: 4px; }

@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.5.0';
+const VERSIONE = '1.6.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -263,7 +263,13 @@ function periodi() {
     { id: 'andata', nome: 'Girone di andata', breve: 'Andata', al: prima },
     { id: 'ritorno', nome: 'Girone di ritorno', breve: 'Ritorno', dal: ir },
     ...mesi.map(m => ({ id: 'm' + m, nome: `${MESI[+m.slice(5) - 1]} ${m.slice(0, 4)}`, breve: MESI[+m.slice(5) - 1].slice(0, 3) + ' ' + m.slice(2, 4), dal: m + '-01', al: m + '-31', mese: true })),
+    ...(S.ui.periodo === 'pers' ? [periodoPersonale()] : []),
   ];
+}
+function periodoPersonale() {
+  const oggi = OGGI(), dal = S.ui.dal || oggi.slice(0, 8) + '01', al = S.ui.al || oggi;
+  const fmt = d => new Date(d + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
+  return { id: 'pers', nome: `Dal ${fmt(dal)} al ${fmt(al)}`, breve: 'Personalizzato', dal, al, personale: true };
 }
 const inPeriodo = (data, per) => (!per.dal || data >= per.dal) && (!per.al || data <= per.al);
 function filtroTipo(p, f) {
@@ -409,8 +415,9 @@ function nomeBreve(n) {
 function vocePartita(p) {
   const r = risultato(p), e = esito(r);
   const titolo = p.casa ? `AVB – ${p.avversario || '?'}` : `${p.avversario || '?'} – AVB`;
-  const sotto = [dataBreve(p.data), TIPI[p.tipo], p.giornata ? `${p.giornata}ª ${p.fase === 'R' ? 'rit.' : 'and.'}` : ''].filter(Boolean).join(' · ');
-  return `<a class="voce" href="#partita/${p.id}"><div class="princ"><b>${esc(titolo)}</b><span class="sotto">${esc(sotto)} · ${Object.keys(p.giocatori || {}).length} convocati</span></div>
+  const sotto = [dataBreve(p.data), p.giornata ? `${p.giornata}ª ${p.fase === 'R' ? 'rit.' : 'and.'}` : ''].filter(Boolean).join(' · ');
+  const tipo = TIPI[p.tipo] ? p.tipo : 'campionato';
+  return `<a class="voce tipo-${tipo}" href="#partita/${p.id}"><div class="princ"><b>${tipo !== 'campionato' ? `<span class="badge tipo ${tipo}">${TIPI[tipo]}</span> ` : ''}${esc(titolo)}</b><span class="sotto">${esc(sotto)} · ${Object.keys(p.giocatori || {}).length} convocati</span></div>
     ${r ? `<span class="ris ${e}">${punteggio(p, r)}</span>` : '<span class="sotto">–</span>'}</a>`;
 }
 
@@ -522,7 +529,7 @@ VISTE.giocatore = id => {
   </div>
   <h2>Per periodo</h2>
   <div class="scroll"><table class="tab"><tr><th class="sx">Periodo</th><th>Pres.</th><th>Ass.</th><th>Inf.</th><th>Mal.</th><th>% all.</th><th>Conv.</th><th>Tit.</th><th>Min</th><th>Gol</th><th>Amm.</th><th>Esp.</th><th>% tot.</th></tr>
-  ${pers.map(p => { const r = statGiocatore(g, p, f); if (!r.sed && !r.par) return '';
+  ${pers.filter(p => !p.personale).map(p => { const r = statGiocatore(g, p, f); if (!r.sed && !r.par) return '';
     return `<tr><td class="sx">${p.nome}</td><td>${r.P}</td><td>${r.A}</td><td>${r.I}</td><td>${r.M}</td><td><span class="pc ${clsPct(r.pAll)}">${pct(r.pAll)}</span></td><td>${r.conv}/${r.par}</td><td>${r.tit}</td><td>${r.min}'</td><td>${r.gol}</td><td>${r.amm}</td><td>${r.esp}</td><td><span class="pc ${clsPct(r.pTot)}">${pct(r.pTot)}</span></td></tr>`; }).join('')}
   </table></div>
   <h2>Partite</h2>
@@ -609,8 +616,11 @@ VISTE.partita = id => {
     ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
   </div>
   <div class="card"><h3>Note della partita</h3>
-    <label class="campo">Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)<textarea rows="4" data-par="${p.id}" data-campo="indicazioni">${esc(p.indicazioni || '')}</textarea></label>
-    <label class="campo">Com'è andata (gol, episodi, giudizi)<textarea rows="5" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
+    <div class="campo-voce"><span>Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)</span>${bottoneDetta(p, 'indicazioni')}</div>
+    <label class="campo"><textarea rows="4" data-par="${p.id}" data-campo="indicazioni">${esc(p.indicazioni || '')}</textarea></label>
+    <div class="campo-voce"><span>Com'è andata (gol, episodi, giudizi)</span>${bottoneDetta(p, 'note')}</div>
+    <label class="campo"><textarea rows="6" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
+    <p class="sotto">🎤 Detta: parla, poi premi ⏹ (o fermati). Ogni dettatura si aggiunge in fondo con l'ora, non cancella niente.</p>
   </div>
   <div class="riga"><h2>Convocati (${conv.length})</h2><span class="spazio"></span><button class="btn sec piccolo" data-act="minuti-titolari" data-id="${p.id}">90' ai titolari</button></div>
   <p class="sotto">Numero 1-11 = titolare, dal 12 = panchina. 🟨 tocca per aggiungere ammonizioni, 🟥 espulsione.</p>
@@ -639,14 +649,20 @@ VISTE.statistiche = () => {
   const sq = statSquadra(per, f);
   const top = (k, n = 3) => [...righe].filter(r => r[k] > 0).sort((a, b) => b[k] - a[k]).slice(0, n).map(r => `${esc(r.g.nome)} (${r[k]}${k === 'min' ? "'" : ''})`).join(', ') || '—';
   return `<h1>Statistiche</h1>
-  <div class="tabs">${pers.map(p => `<button class="${p.id === per.id ? 'on' : ''}" data-act="periodo" data-v="${p.id}">${p.breve}</button>`).join('')}</div>
+  <div class="card scelta-periodo"><div class="due">
+    <label class="campo">Periodo<select data-act-change="periodo">
+      ${pers.filter(p => !p.mese && !p.personale).map(p => `<option value="${p.id}" ${p.id === per.id ? 'selected' : ''}>${p.nome}</option>`).join('')}
+      <optgroup label="Un mese">${pers.filter(p => p.mese).map(p => `<option value="${p.id}" ${p.id === per.id ? 'selected' : ''}>${p.nome}</option>`).join('')}</optgroup>
+      <option value="pers" ${per.id === 'pers' ? 'selected' : ''}>Scegli le date…</option>
+    </select></label>
+    ${per.personale ? `<div class="due"><label class="campo">Dal<input type="date" data-act-change="dal" value="${per.dal}"></label><label class="campo">Al<input type="date" data-act-change="al" value="${per.al}"></label></div>` : ''}
+  </div></div>
   ${filtroTipiHtml()}
   <div class="card">
     <div class="riga"><b>Scarica il PDF da mandare alla squadra</b></div>
     <div class="riga" style="margin-top:8px">
       <button class="btn" data-act="pdf-periodo">PDF ${esc(per.nome)}</button>
-      <button class="btn sec" data-act="pdf-mesi">PDF mese per mese</button>
-      <button class="btn sec" data-act="pdf-completo">PDF completo (stagione, andata, ritorno, mesi)</button>
+      <button class="btn sec" data-act="pdf-completo">PDF stagione + andata + ritorno</button>
       ${navigator.canShare ? '<button class="btn sec" data-act="pdf-periodo" data-condividi="1">Condividi su WhatsApp…</button>' : ''}
       <button class="btn sec" data-act="scarica-excel">Scarica Excel</button>
     </div>
@@ -739,7 +755,51 @@ VISTE.impostazioni = () => {
 function prossimaStagione(s) { const a = parseInt(String(s).slice(0, 4), 10); return a ? `${a + 1}-${String(a + 2).slice(2)}` : ''; }
 
 // ------------------------------------------------------------------ azioni
+// ---- dettatura vocale (Web Speech API, Chrome): aggiunge sempre in fondo, con l'ora
+let DETTATURA = null;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function bottoneDetta(p, campo) {
+  const attivo = DETTATURA && DETTATURA.par === p.id && DETTATURA.campo === campo;
+  return `<button class="btn piccolo mic ${attivo ? 'rec' : ''}" data-act="detta" data-par="${p.id}" data-campo="${campo}">${attivo ? '⏹ Stop' : '🎤 Detta'}</button>`;
+}
+function detta(b) {
+  if (!SR) { avviso('Dettatura non disponibile qui: apri l\'app con Chrome (oppure usa il microfono della tastiera).', 4500); return; }
+  const par = b.dataset.par, campo = b.dataset.campo;
+  if (DETTATURA) { const stessa = DETTATURA.par === par && DETTATURA.campo === campo; DETTATURA.rec.stop(); if (stessa) return; }
+  const p = S.dati.partite.find(x => x.id === par); if (!p) return;
+  const area = () => document.querySelector(`textarea[data-par="${par}"][data-campo="${campo}"]`);
+  const ta = area(); if (ta && ta.value !== (p[campo] || '')) { p[campo] = ta.value; modificato(p); }
+  const base = (p[campo] || '').replace(/\s+$/, '');
+  const testa = (base ? base + '\n' : '') + `[${new Date().toTimeString().slice(0, 5)}] `;
+  let finale = '';
+  const testo = (extra = '') => { let t = (finale + (extra ? ' ' + extra : '')).trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+  const rec = new SR(); rec.lang = 'it-IT'; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = e => {
+    let prov = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript.trim();
+      if (e.results[i].isFinal) finale = (finale ? finale + ' ' : '') + t; else prov += (prov ? ' ' : '') + t;
+    }
+    const a = area(); if (a) { a.value = testa + testo(prov); a.scrollTop = a.scrollHeight; }
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') avviso('Consenti l\'uso del microfono a Chrome per questa app.', 4500);
+    else if (e.error === 'network') avviso('La dettatura richiede la connessione internet.', 4500);
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') avviso('Dettatura interrotta: ' + e.error);
+  };
+  rec.onend = () => {
+    DETTATURA = null;
+    if (finale.trim()) { p[campo] = testa + testo(); modificato(p); avviso('Appunti aggiunti ✓'); }
+    const a = area(); if (a) a.value = p[campo] || '';
+    document.querySelectorAll('[data-act="detta"]').forEach(x => { x.classList.remove('rec'); x.textContent = '🎤 Detta'; });
+  };
+  DETTATURA = { rec, par, campo };
+  try { rec.start(); } catch (err) { DETTATURA = null; avviso('Impossibile avviare la dettatura'); return; }
+  b.classList.add('rec'); b.textContent = '⏹ Stop';
+}
+
 const AZIONI = {
+  detta: b => detta(b),
   sincronizza: () => sincronizza(),
   'nuovo-allenamento': () => {
     const pres = {}; S.dati.giocatori.filter(g => g.attivo !== false).forEach(g => pres[g.id] = 'P');
@@ -822,8 +882,7 @@ const AZIONI = {
   'tab-class': b => { S.ui.tabClass = b.dataset.v; render(); },
   giornata: b => { S.ui.giornata = b.dataset.v; render(); },
   'pdf-periodo': b => { const per = periodi().find(p => p.id === S.ui.periodo) || periodi()[0]; consegna(pdfRiepilogo([per]), `Presenze ${S.dati.squadra} ${per.nome}.pdf`, b.dataset.condividi); },
-  'pdf-mesi': () => consegna(pdfRiepilogo(periodi().filter(p => p.mese)), `Presenze ${S.dati.squadra} mese per mese ${S.stagione}.pdf`),
-  'pdf-completo': () => consegna(pdfRiepilogo(periodi()), `Presenze ${S.dati.squadra} ${S.stagione} completo.pdf`),
+  'pdf-completo': () => consegna(pdfRiepilogo(periodi().filter(p => !p.mese && !p.personale)), `Presenze ${S.dati.squadra} ${S.stagione} stagione andata ritorno.pdf`),
   'pdf-giocatore': b => { const g = giocatore(b.dataset.id); consegna(pdfGiocatore(g), `${g.nome} - scheda ${S.stagione}.pdf`, b.dataset.condividi); },
   'salva-collegamento': async () => {
     S.imp.token = $('#imp-token').value.trim(); S.imp.owner = $('#imp-owner').value.trim(); S.imp.repo = $('#imp-repo').value.trim();
@@ -928,6 +987,8 @@ async function caricaReferti(input) {
 document.addEventListener('change', e => {
   const i = e.target;
   if (i.dataset.referto) { caricaReferti(i); return; }
+  if (i.dataset.actChange === 'periodo') { S.ui.periodo = i.value; render(); return; }
+  if (i.dataset.actChange === 'dal' || i.dataset.actChange === 'al') { if (i.value) S.ui[i.dataset.actChange] = i.value; if (S.ui.dal && S.ui.al && S.ui.dal > S.ui.al) [S.ui.dal, S.ui.al] = [S.ui.al, S.ui.dal]; render(); return; }
   if (i.dataset.actChange === 'stagione-vista') { S.imp.stagioneVista = i.value; salvaImp(); S.altre = {}; sincronizza(); return; }
   const val = i.type === 'checkbox' ? i.checked : i.value;
   if (i.dataset.g) {
