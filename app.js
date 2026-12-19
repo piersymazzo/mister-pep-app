@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.6.0';
+const VERSIONE = '1.7.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -458,7 +458,26 @@ function commentoAvversario(avv, data) {
   const nota = (sch?.note || '').split('\n').map(x => x.replace(/^\d{2}\/\d{2} \([^)]*\):\s*/, '')).filter(Boolean).join(' · ');
   righe.push(`<b>Caratteristiche:</b> ${nota ? esc(nota.length > 160 ? nota.slice(0, 157) + '…' : nota) : '<span class="sotto">nessuna nota, aggiungile nella scheda avversario</span>'}`);
   righe.push(`<b>Capocannoniere:</b> ${sch?.capocannoniere ? esc(sch.capocannoniere) : '<span class="sotto">da inserire nella scheda avversario</span>'}`);
+  const mc = marcatoriContro(avv); if (mc) righe.push(`<b>Ci hanno segnato:</b> ${mc}`);
   return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bordo);font-size:13px;line-height:1.55">${righe.join('<br>')}</div>`;
+}
+// ---- marcatori avversari: [{nome, gol}] per partita; i nomi dalla loro distinta (p.rosaAvv) se letta
+function cardMarcatoriAvv(p) {
+  const m = p.marcatoriAvv || [], r = risultato(p), tot = m.reduce((s, x) => s + (+x.gol || 0), 0);
+  const lista = (p.rosaAvv || []).map(x => `<option value="${esc(x.nome)}">${x.n ? x.n + ' · ' : ''}${esc(x.nome)}</option>`).join('');
+  return `<div class="card"><h3>Marcatori avversari${r ? ` <span class="badge ${r.gs && tot !== r.gs ? 'medio' : 'ok'}">${tot} su ${r.gs} gol subiti</span>` : ''}</h3>
+    ${lista ? `<datalist id="rosa-${p.id}">${lista}</datalist>` : ''}
+    ${m.map((x, i) => `<div class="riga marc"><input data-marc="${p.id}" data-i="${i}" data-mcampo="nome" value="${esc(x.nome || '')}" placeholder="Cognome (es. Rossi)" ${lista ? `list="rosa-${p.id}"` : ''}>
+      <input type="number" inputmode="numeric" min="1" data-marc="${p.id}" data-i="${i}" data-mcampo="gol" value="${x.gol || 1}" title="gol">
+      <button class="btn sec piccolo" data-act="marc-del" data-id="${p.id}" data-i="${i}">✕</button></div>`).join('')}
+    <button class="btn sec piccolo" data-act="marc-add" data-id="${p.id}">+ Marcatore</button>
+    ${m.length ? '' : '<p class="sotto">Chi ci ha segnato: lo ritrovi nella scheda avversario e nel commento alla prossima sfida contro di loro.</p>'}
+  </div>`;
+}
+function marcatoriContro(avv) {
+  const c = {};
+  precedenti(avv).forEach(p => (p.marcatoriAvv || []).forEach(x => { const n = (x.nome || '').trim(); if (n) c[n] = (c[n] || 0) + (+x.gol || 1); }));
+  return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([n, g]) => `${esc(n)} (${g})`).join(', ');
 }
 function precedenti(nome, escludi) {
   return S.dati.partite.filter(p => p.id !== escludi && p.avversario && stessoAvversario(p.avversario, nome)).sort((a, b) => a.data.localeCompare(b.data));
@@ -470,6 +489,7 @@ function schedaAvversario(p) {
   return `<div class="card"><h3>Avversario: ${esc(p.avversario)} ${cl ? `<span class="badge">${cl.pos}º · ${cl.pt} pt · ${cl.gf}-${cl.gs}</span>` : ''}</h3>
     <label class="campo">Caratteristiche della squadra (modulo, giocatori chiave, punti forti e deboli). Vale anche per le prossime sfide<textarea rows="4" data-avv="${esc(p.avversario)}">${esc(a?.note || '')}</textarea></label>
     <label class="campo">Capocannoniere (nome e gol)<input data-avv="${esc(p.avversario)}" data-avvcampo="capocannoniere" value="${esc(a?.capocannoniere || '')}" placeholder="es. Rossi, 14 gol"></label>
+    ${marcatoriContro(p.avversario) ? `<p style="font-size:13px"><b>Ci hanno segnato in stagione:</b> ${marcatoriContro(p.avversario)}</p>` : ''}
     ${prec.length ? `<details ${prec.some(x => x.note || x.indicazioni) ? 'open' : ''}><summary>Precedenti contro di loro (${prec.length})</summary>${prec.map(x => { const r = risultato(x);
       return `<div style="margin:8px 0;padding-left:10px;border-left:3px solid var(--verde3)"><a href="#partita/${x.id}"><b>${dataBreve(x.data)} · ${TIPI[x.tipo]}</b></a> ${r ? `<span class="ris ${esito(r)}" style="font-size:12px">${punteggio(x, r)}</span>` : ''}
         ${x.indicazioni ? `<div class="sotto" style="white-space:pre-line"><b>Indicazioni:</b> ${esc(x.indicazioni)}</div>` : ''}${x.note ? `<div style="white-space:pre-line;font-size:13px">${esc(x.note)}</div>` : ''}</div>`; }).join('')}</details>` : ''}
@@ -612,9 +632,14 @@ VISTE.partita = id => {
   <div class="card"><h3>Referto dell'arbitro</h3>
     <p class="sotto">Fotografa il referto (anche più pagine): resta archiviato con la partita e serve per aggiornare ammonizioni ed espulsioni.</p>
     <div class="riga">${(p.referti || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Foto ${i + 1}</button>`).join('')}
-      <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}"></label></div>
+      <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}" data-doc="referti"></label></div>
     ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
+    <h3 style="margin-top:14px">Distinta degli avversari</h3>
+    <p class="sotto">Foto o PDF della loro distinta: serve per i nomi dei marcatori avversari.</p>
+    <div class="riga">${(p.distinteAvv || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Distinta ${i + 1}</button>`).join('')}
+      <label class="btn piccolo" style="cursor:pointer">📎 Carica distinta<input type="file" accept="image/*,application/pdf" multiple hidden data-referto="${p.id}" data-doc="distinteAvv"></label></div>
   </div>
+  ${cardMarcatoriAvv(p)}
   <div class="card"><h3>Note della partita</h3>
     <div class="campo-voce"><span>Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)</span>${bottoneDetta(p, 'indicazioni')}</div>
     <label class="campo"><textarea rows="4" data-par="${p.id}" data-campo="indicazioni">${esc(p.indicazioni || '')}</textarea></label>
@@ -800,6 +825,8 @@ function detta(b) {
 
 const AZIONI = {
   detta: b => detta(b),
+  'marc-add': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); (p.marcatoriAvv = p.marcatoriAvv || []).push({ nome: '', gol: 1 }); modificato(p); render(); setTimeout(() => { const i = document.querySelectorAll(`[data-marc="${p.id}"][data-mcampo="nome"]`); i[i.length - 1]?.focus(); }, 30); },
+  'marc-del': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); p.marcatoriAvv.splice(+b.dataset.i, 1); if (!p.marcatoriAvv.length) delete p.marcatoriAvv; modificato(p); render(); },
   sincronizza: () => sincronizza(),
   'nuovo-allenamento': () => {
     const pres = {}; S.dati.giocatori.filter(g => g.attivo !== false).forEach(g => pres[g.id] = 'P');
@@ -830,7 +857,8 @@ const AZIONI = {
     try {
       const r = await fetch(`https://api.github.com${percorso(b.dataset.path)}?ref=${S.imp.branch}`, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw', Authorization: `Bearer ${S.imp.token}` } });
       if (!r.ok) throw new Error('GitHub ' + r.status);
-      window.open(URL.createObjectURL(await r.blob()), '_blank');
+      const pdf = /\.pdf$/i.test(b.dataset.path);
+      window.open(URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: pdf ? 'application/pdf' : 'image/jpeg' })), '_blank');
     } catch (e) { avviso('Non riesco ad aprire la foto: ' + e.message); }
   },
   'apri-fixture': b => {
@@ -970,23 +998,37 @@ document.addEventListener('click', e => {
 });
 async function caricaReferti(input) {
   const p = S.dati.partite.find(x => x.id === input.dataset.referto); if (!p || !input.files.length) return;
-  p.referti = p.referti || [];
+  const tipo = input.dataset.doc === 'distinteAvv' ? 'distinteAvv' : 'referti';
+  const cartella = tipo === 'referti' ? 'referti' : 'distinte-avversari', etichetta = tipo === 'referti' ? 'referto' : 'distinta';
+  p[tipo] = p[tipo] || [];
   for (const f of input.files) {
-    avviso(`Carico la foto ${p.referti.length + 1}…`, 8000);
-    const img = await createImageBitmap(f);
-    const k = Math.min(1, 1800 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
-    const nome = `referti/${S.stagione}/${p.data} ${(p.avversario || 'partita').replace(/[^\w\- ]/g, '')} ${p.referti.length + 1}.jpg`;
-    try { await scriviBinario(nome, b64, `app: referto ${p.data}`); p.referti.push(nome); modificato(p); }
+    avviso(`Carico ${etichetta} ${p[tipo].length + 1}…`, 8000);
+    let b64, ext = 'jpg';
+    if (f.type === 'application/pdf') {
+      const u8 = new Uint8Array(await f.arrayBuffer()); let bin = '';
+      for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      b64 = btoa(bin); ext = 'pdf';
+    } else {
+      const img = await createImageBitmap(f);
+      const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+    }
+    const nome = `${cartella}/${S.stagione}/${p.data} ${(p.avversario || 'partita').replace(/[^\w\- ]/g, '')} ${p[tipo].length + 1}.${ext}`;
+    try { await scriviBinario(nome, b64, `app: ${etichetta} ${p.data}`); p[tipo].push(nome); modificato(p); }
     catch (e) { avviso('Errore nel caricamento: ' + e.message, 5000); return; }
   }
-  avviso('Referto salvato ✓'); render();
+  avviso(tipo === 'referti' ? 'Referto salvato ✓' : 'Distinta salvata ✓'); render();
 }
 document.addEventListener('change', e => {
   const i = e.target;
   if (i.dataset.referto) { caricaReferti(i); return; }
+  if (i.dataset.marc) {
+    const p = S.dati.partite.find(x => x.id === i.dataset.marc), x = p.marcatoriAvv?.[+i.dataset.i]; if (!x) return;
+    if (i.dataset.mcampo === 'gol') x.gol = Math.max(1, parseInt(i.value, 10) || 1); else x.nome = i.value.trim();
+    modificato(p); render(); return;
+  }
   if (i.dataset.actChange === 'periodo') { S.ui.periodo = i.value; render(); return; }
   if (i.dataset.actChange === 'dal' || i.dataset.actChange === 'al') { if (i.value) S.ui[i.dataset.actChange] = i.value; if (S.ui.dal && S.ui.al && S.ui.dal > S.ui.al) [S.ui.dal, S.ui.al] = [S.ui.al, S.ui.dal]; render(); return; }
   if (i.dataset.actChange === 'stagione-vista') { S.imp.stagioneVista = i.value; salvaImp(); S.altre = {}; sincronizza(); return; }

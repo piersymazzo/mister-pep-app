@@ -141,3 +141,6 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
 .btn.mic.rec { background: #c0392b; color: #fff; border-color: #c0392b; animation: pulsa 1.2s infinite; }
 @keyframes pulsa { 50% { opacity: .65; } }
 .scelta-periodo { padding-bottom: 4px; }
+.riga.marc { margin-bottom: 6px; flex-wrap: nowrap; }
+.riga.marc input { flex: 1; min-width: 0; padding: 7px; border: 1px solid var(--bordo); border-radius: 9px; font: inherit; }
+.riga.marc input[type=number] { flex: 0 0 64px; }
