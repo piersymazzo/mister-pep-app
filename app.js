@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.0.1';
+const VERSIONE = '1.1.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -529,6 +529,7 @@ VISTE.statistiche = () => {
       <button class="btn sec" data-act="pdf-mesi">PDF mese per mese</button>
       <button class="btn sec" data-act="pdf-completo">PDF completo (stagione, andata, ritorno, mesi)</button>
       ${navigator.canShare ? '<button class="btn sec" data-act="pdf-periodo" data-condividi="1">Condividi su WhatsApp…</button>' : ''}
+      <button class="btn sec" data-act="scarica-excel">Scarica Excel</button>
     </div>
   </div>
   <div class="griglia">
@@ -609,7 +610,9 @@ VISTE.impostazioni = () => {
   </div>
   <div class="card"><h3>Backup</h3>
     <p class="sotto">Tutto è già salvato su GitHub con lo storico di ogni modifica. Se vuoi anche una copia sul dispositivo:</p>
+    <button class="btn sec piccolo" data-act="scarica-excel">Scarica Excel della stagione</button>
     <button class="btn sec piccolo" data-act="backup">Scarica backup della stagione (JSON)</button>
+    <p class="sotto">L'Excel si rigenera da solo su GitHub circa 2 minuti dopo ogni modifica.</p>
   </div>` : ''}
   <p class="sotto">Mister Pep v${VERSIONE}</p>`;
 };
@@ -739,6 +742,19 @@ const AZIONI = {
       avviso(`Stagione ${nome} creata ✓ Ricordati di caricare il calendario e controllare girone e categoria`, 6000);
       await sincronizza(true); location.hash = 'impostazioni'; render();
     } catch (e) { avviso('Errore: ' + e.message, 5000); }
+  },
+  'scarica-excel': async () => {
+    const nome = `Presenze ${S.dati.squadra} ${S.stagione}.xlsx`;
+    avviso('Scarico l\'Excel…');
+    try {
+      const r = await fetch(`https://api.github.com${percorso('excel/' + nome)}?ref=${S.imp.branch}`, {
+        cache: 'no-store', headers: { Accept: 'application/vnd.github.raw', Authorization: `Bearer ${S.imp.token}` } });
+      if (!r.ok) throw new Error(r.status === 404 ? 'non ancora generato, riprova tra un paio di minuti' : 'GitHub ' + r.status);
+      const blob = await r.blob();
+      const file = new File([blob], nome, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = nome; a.click();
+      if (S.sporco) avviso('Attenzione: le ultime modifiche non sono ancora nell\'Excel (si aggiorna tra 2 minuti)', 5000);
+    } catch (e) { avviso('Excel ' + e.message, 5000); }
   },
   backup: () => {
     const blob = new Blob([JSON.stringify({ stagione: S.dati, lnd: S.lnd }, null, 1)], { type: 'application/json' });
