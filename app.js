@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.1.0';
+const VERSIONE = '1.2.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -84,7 +84,7 @@ async function scriviBinario(path, base64, msg) {
 }
 
 // ------------------------------------------------------------------ fusione (due dispositivi che modificano insieme)
-const COLLEZIONI = ['giocatori', 'allenamenti', 'partite'];
+const COLLEZIONI = ['giocatori', 'allenamenti', 'partite', 'avversari'];
 function unisci(remoto, locale) {
   if (!remoto) return locale; if (!locale) return remoto;
   const out = (locale._aggMeta || 0) > (remoto._aggMeta || 0) ? { ...remoto, ...locale } : { ...locale, ...remoto };
@@ -372,6 +372,40 @@ function vocePartita(p) {
     ${r ? `<span class="ris ${e}">${punteggio(p, r)}</span>` : '<span class="sotto">–</span>'}</a>`;
 }
 
+// ---- avversari: una scheda per squadra, valida per andata, ritorno e coppa
+const GENERICI = new Set(['CALCIO', 'ACCADEMIA', 'ACC', 'ASD', 'AURORA', 'REAL', 'CITTA', 'DI', 'POL', 'US', 'USD', 'SSD', 'SSDARL', 'FC', 'DINAMO', 'SOPRA', 'SOTTO', 'ORATORIO', 'ASSOCIAZIONE', 'SPORTIVA', 'GS', 'AC', 'ACD', 'AS', 'POLISPORTIVA']);
+const chiaviAvv = n => token(n).filter(t => t.length >= 4 && !GENERICI.has(t) && !/^\d+$/.test(t));
+const stessoAvversario = (a, b) => { const x = chiaviAvv(a); return chiaviAvv(b).some(t => x.includes(t)); };
+function avversario(nome, crea) {
+  S.dati.avversari = S.dati.avversari || [];
+  let a = S.dati.avversari.find(x => stessoAvversario(x.nome, nome));
+  if (!a && crea) { a = { id: nuovoId('s'), nome, note: '' }; S.dati.avversari.push(a); }
+  return a;
+}
+function precedenti(nome, escludi) {
+  return S.dati.partite.filter(p => p.id !== escludi && p.avversario && stessoAvversario(p.avversario, nome)).sort((a, b) => a.data.localeCompare(b.data));
+}
+function schedaAvversario(p) {
+  if (!p.avversario) return '';
+  const a = avversario(p.avversario), prec = precedenti(p.avversario, p.id);
+  const cl = (S.lnd.classifica?.righe || []).map((r, i) => ({ ...r, pos: i + 1 })).find(r => stessoAvversario(r.squadra, p.avversario));
+  return `<div class="card"><h3>Avversario: ${esc(p.avversario)} ${cl ? `<span class="badge">${cl.pos}º · ${cl.pt} pt · ${cl.gf}-${cl.gs}</span>` : ''}</h3>
+    <label class="campo">Caratteristiche della squadra (modulo, giocatori chiave, punti forti e deboli). Vale anche per le prossime sfide<textarea rows="4" data-avv="${esc(p.avversario)}">${esc(a?.note || '')}</textarea></label>
+    ${prec.length ? `<details ${prec.some(x => x.note || x.indicazioni) ? 'open' : ''}><summary>Precedenti contro di loro (${prec.length})</summary>${prec.map(x => { const r = risultato(x);
+      return `<div style="margin:8px 0;padding-left:10px;border-left:3px solid var(--verde3)"><a href="#partita/${x.id}"><b>${dataBreve(x.data)} · ${TIPI[x.tipo]}</b></a> ${r ? `<span class="ris ${esito(r)}" style="font-size:12px">${punteggio(x, r)}</span>` : ''}
+        ${x.indicazioni ? `<div class="sotto" style="white-space:pre-line"><b>Indicazioni:</b> ${esc(x.indicazioni)}</div>` : ''}${x.note ? `<div style="white-space:pre-line;font-size:13px">${esc(x.note)}</div>` : ''}</div>`; }).join('')}</details>` : ''}
+  </div>`;
+}
+function vistaAvversari() {
+  const squadre = (S.lnd.classifica?.righe || []).filter(r => !eNoi(r.squadra)).map(r => nomeBreve(r.squadra));
+  (S.dati.avversari || []).forEach(a => { if (!squadre.some(n => stessoAvversario(n, a.nome))) squadre.push(a.nome); });
+  S.dati.partite.forEach(p => { if (p.avversario && !squadre.some(n => stessoAvversario(n, p.avversario))) squadre.push(p.avversario); });
+  return `<p class="sotto">Una scheda per ogni squadra incontrata o del girone: la ritrovi anche dentro ogni partita contro di loro.</p>
+  ${squadre.map(n => { const a = avversario(n), prec = precedenti(n);
+    return `<div class="card"><div class="riga"><b>${esc(n)}</b><span class="spazio"></span>${prec.map(x => { const r = risultato(x); return `<a href="#partita/${x.id}" class="ris ${esito(r)}" style="font-size:12px;text-decoration:none" title="${dataBreve(x.data)}">${r ? punteggio(x, r) : dataBreve(x.data)}</a>`; }).join(' ')}</div>
+      <textarea rows="3" style="width:100%;margin-top:8px;padding:8px;border:1px solid var(--bordo);border-radius:9px" data-avv="${esc(n)}" placeholder="Modulo, giocatori chiave, come attaccarli…">${esc(a?.note || '')}</textarea></div>`; }).join('')}`;
+}
+
 // ---- rosa
 VISTE.rosa = () => {
   const per = periodi()[0];
@@ -382,7 +416,7 @@ VISTE.rosa = () => {
     return `<a class="voce" href="#giocatore/${g.id}"><div class="princ"><b>${esc(g.nome)} ${g.attivo === false ? '<span class="badge">non in rosa</span>' : ''}
       ${ds.squalifiche.length ? '<span class="badge ko">squalificato</span>' : ''}${ds.diffida ? '<span class="badge medio">diffidato</span>' : ''}</b>
       <span class="sotto">${g.anno || '—'} · ${esc(g.ruolo || 'ruolo?')}</span></div>
-      <div class="dx"><span class="pc ${clsPct(s.pAll)}">${pct(s.pAll)}</span> all.<br>${s.conv} conv · ${s.gol} gol</div></a>`;
+      <div class="dx"><span class="pc ${clsPct(s.pAll)}">${pct(s.pAll)}</span> all.<br><b style="color:var(--verde)">${s.tit}</b> tit · ${s.ris} pan · ${s.gol} gol</div></a>`;
   }).join('') || '<div class="vuoto">Nessun giocatore</div>'}</div>`;
 };
 
@@ -406,7 +440,7 @@ VISTE.giocatore = id => {
   ${filtroTipiHtml()}
   <div class="griglia">
     <div class="kpi"><b class="pc ${clsPct(tot.pAll)}">${pct(tot.pAll)}</b><span>allenamenti (${tot.P}/${tot.sed})</span><div class="barra-pct"><i style="width:${(tot.pAll || 0) * 100}%"></i></div></div>
-    <div class="kpi"><b>${tot.conv}/${tot.par}</b><span>convocazioni · ${tot.tit} da titolare</span></div>
+    <div class="kpi"><b>${tot.conv}/${tot.par}</b><span>convocazioni · <b>${tot.tit}</b> da titolare · <b>${tot.ris}</b> dalla panchina (${tot.ent} entrato)</span></div>
     <div class="kpi"><b>${tot.min}'</b><span>minuti · media ${tot.conv ? Math.round(tot.min / tot.conv) : 0}' a partita</span></div>
     <div class="kpi"><b>${tot.gol}</b><span>gol</span></div>
     <div class="kpi"><b>${tot.amm} / ${tot.esp}</b><span>ammonizioni / espulsioni</span></div>
@@ -491,7 +525,11 @@ VISTE.partita = id => {
     <div class="due"><label class="campo">Gol fatti${uff ? ` <span class="badge ok">ufficiale ${uff.gf}</span>` : ''}<input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="gf" value="${p.gf ?? ''}" placeholder="${uff ? uff.gf : ''}"></label>
     <label class="campo">Gol subiti${uff ? ` <span class="badge ok">ufficiale ${uff.gs}</span>` : ''}<input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="gs" value="${p.gs ?? ''}" placeholder="${uff ? uff.gs : ''}"></label></div>
     ${uff ? '<p class="sotto">Il risultato ufficiale arriva dal comunicato LND: lascia vuoto per usarlo.</p>' : ''}
-    <label class="campo">Note<textarea rows="2" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
+  </div>
+  ${schedaAvversario(p)}
+  <div class="card"><h3>Note della partita</h3>
+    <label class="campo">Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)<textarea rows="4" data-par="${p.id}" data-campo="indicazioni">${esc(p.indicazioni || '')}</textarea></label>
+    <label class="campo">Com'è andata (gol, episodi, giudizi)<textarea rows="5" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
   </div>
   <div class="riga"><h2>Convocati (${conv.length})</h2><span class="spazio"></span><button class="btn sec piccolo" data-act="minuti-titolari" data-id="${p.id}">90' ai titolari</button></div>
   <p class="sotto">Numero 1-11 = titolare, dal 12 = panchina. 🟨 tocca per aggiungere ammonizioni, 🟥 espulsione.</p>
@@ -558,7 +596,7 @@ VISTE.classifica = () => {
   const nostre = nostrePartiteCalendario().sort((a, b) => a.data.localeCompare(b.data));
   const nostriProv = (S.lnd.provvedimenti || []).slice().reverse();
   return `<h1>Classifica e comunicati</h1>
-  <div class="tabs">${[['classifica', 'Classifica'], ['risultati', 'Risultati'], ['calendario', 'Il nostro calendario'], ['provvedimenti', 'Giudice sportivo']].map(([k, v]) => `<button class="${t === k ? 'on' : ''}" data-act="tab-class" data-v="${k}">${v}</button>`).join('')}</div>
+  <div class="tabs">${[['classifica', 'Classifica'], ['risultati', 'Risultati'], ['calendario', 'Il nostro calendario'], ['provvedimenti', 'Giudice sportivo'], ['avversari', 'Avversari']].map(([k, v]) => `<button class="${t === k ? 'on' : ''}" data-act="tab-class" data-v="${k}">${v}</button>`).join('')}</div>
   ${t === 'classifica' ? (cl ? `<p class="sotto">Dal comunicato n. ${cl.comunicato} del ${dataLunga(cl.data)}</p>
     <div class="scroll"><table class="tab"><tr><th>#</th><th class="sx">Squadra</th><th>Pt</th><th>G</th><th>V</th><th>N</th><th>P</th><th>GF</th><th>GS</th><th>DR</th></tr>
     ${cl.righe.map((r, i) => `<tr class="${eNoi(r.squadra) ? 'noi' : ''}"><td>${i + 1}</td><td class="sx">${esc(nomeBreve(r.squadra))}</td><td><b>${r.pt}</b></td><td>${r.g}</td><td>${r.v}</td><td>${r.n}</td><td>${r.p}</td><td>${r.gf}</td><td>${r.gs}</td><td>${r.dr}</td></tr>`).join('')}</table></div>`
@@ -568,6 +606,7 @@ VISTE.classifica = () => {
   ${t === 'calendario' ? `<div class="lista">${nostre.map(c => { const r = ris.find(x => x.giornata === c.giornata && x.fase === c.fase && (eNoi(x.casa) || eNoi(x.ospite)));
       const e = r ? esito({ gf: eNoi(r.casa) ? r.gc : r.go, gs: eNoi(r.casa) ? r.go : r.gc }) : '';
       return `<div class="voce"><div class="princ"><b>${esc(nomeBreve(c.casa))} – ${esc(nomeBreve(c.ospite))}</b><span class="sotto">${c.giornata}ª ${c.fase === 'A' ? 'andata' : 'ritorno'} · ${dataBreve(c.data)}</span></div>${r ? `<span class="ris ${e}">${r.gc} - ${r.go}</span>` : '<span class="sotto">da giocare</span>'}</div>`; }).join('') || '<div class="vuoto">Calendario non caricato (Impostazioni → Calendario)</div>'}</div>` : ''}
+  ${t === 'avversari' ? vistaAvversari() : ''}
   ${t === 'provvedimenti' ? `<p class="sotto">Provvedimenti a carico della nostra squadra letti dai comunicati ufficiali.</p>
     <div class="lista">${nostriProv.map(p => `<div class="voce"><div class="princ"><b>${esc(p.nome)}</b><span class="sotto">${esc(p.ruolo)} · ${esc(p.voce)}${p.gare ? '' : ''}</span></div><div class="dx">CU ${p.comunicato}<br>${dataBreve(p.dataComunicato)}</div></div>`).join('') || '<div class="vuoto">Nessun provvedimento</div>'}</div>` : ''}
   <p class="sotto" style="margin-top:14px">L'aggiornamento automatico gira ogni giovedì sera e venerdì mattina. ${S.lnd.aggiornato ? 'Ultimo controllo: ' + new Date(S.lnd.aggiornato).toLocaleString('it-IT') : ''}
@@ -806,6 +845,8 @@ document.addEventListener('change', e => {
     } else p[c] = val;
     modificato(p);
     if (['tipo', 'giornataFase', 'casa', 'data'].includes(c)) render();
+  } else if (i.dataset.avv) {
+    const a = avversario(i.dataset.avv, true); a.note = val; modificato(a);
   } else if (i.dataset.meta) {
     S.dati[i.dataset.meta] = val; modificatoMeta();
     $('#titolo-stagione').textContent = `${S.dati.squadra} · ${S.stagione}`;
