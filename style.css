@@ -65,8 +65,12 @@ table.tab { width: 100%; border-collapse: collapse; background: var(--carta); fo
 table.tab th, table.tab td { padding: 7px 8px; border-bottom: 1px solid var(--bordo); text-align: center; white-space: nowrap; }
 table.tab th { background: #f0f4f2; font-size: 12px; color: #3c4a44; position: sticky; top: 0; }
 table.tab td.sx, table.tab th.sx { text-align: left; }
+table.tab tr:nth-child(even) td { background: #ebf2ee; }
+table.tab tr:hover td { background: #e6f0eb; }
 table.tab tr.noi td { background: #fff7dc; font-weight: 700; }
 table.tab td.nome { text-align: left; font-weight: 600; position: sticky; left: 0; background: var(--carta); }
+table.tab tr:nth-child(even) td.nome { background: #ebf2ee; }
+table.tab tr:hover td.nome { background: #e6f0eb; }
 .pc { font-weight: 700; } .pc.alto { color: var(--ok); } .pc.medio { color: var(--medio); } .pc.basso { color: var(--ko); }
 
 label.campo { display: block; margin-bottom: 10px; font-size: 13px; color: var(--tenue); }

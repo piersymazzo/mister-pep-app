@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.4.0';
+const VERSIONE = '1.5.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -206,16 +206,34 @@ function disciplina(g, allaData = OGGI()) {
   const cal = nostrePartiteCalendario();
   const squalifiche = [];
   for (const p of prov.filter(p => p.tipo === 'squalifica')) {
-    if (p.finoAl) { if (allaData <= p.finoAl) squalifiche.push({ p, testo: `fino al ${dataLunga(p.finoAl)}` }); continue; }
+    if (p.finoAl) { if (allaData <= p.finoAl) squalifiche.push({ p, comp: 'campionato', nota: `CU ${p.comunicato}`, testo: `fino al ${dataLunga(p.finoAl)}` }); continue; }
     if (!p.gare) continue;
     const scontate = cal.filter(c => c.data > p.dataComunicato && c.data < allaData).length;
     const rest = p.gare - scontate;
-    if (rest > 0) squalifiche.push({ p, rimanenti: rest, testo: `${rest} ${rest === 1 ? 'giornata' : 'giornate'} da scontare` });
+    if (rest > 0) squalifiche.push({ p, comp: 'campionato', nota: `CU ${p.comunicato}`, rimanenti: rest, testo: `${rest} ${rest === 1 ? 'giornata' : 'giornate'} di campionato da scontare` });
   }
   const diffide = prov.filter(p => p.tipo === 'diffida');
   const ultima = diffide[diffide.length - 1];
   const diffida = ultima && !prov.some(p => p.tipo === 'squalifica' && /AMMONIZIONE/.test(p.voce) && p.comunicato > ultima.comunicato) ? ultima : null;
-  return { squalifiche, diffida, prov };
+  // coppa: regola interna (es. 2 ammonizioni = 1 giornata), calcolata dalle ammonizioni segnate nell'app
+  const cp = disciplinaCoppa(g, allaData);
+  if (cp.rimanenti > 0) squalifiche.push({ comp: 'coppa', nota: cp.motivo, rimanenti: cp.rimanenti, testo: `${cp.rimanenti} ${cp.rimanenti === 1 ? 'gara' : 'gare'} di coppa da scontare` });
+  const diffidaCoppa = cp.ammonizioni > 0 && cp.ammonizioni === cp.soglia - 1 ? cp : null;
+  return { squalifiche, diffida, diffidaCoppa, prov, coppa: cp };
+}
+function disciplinaCoppa(g, allaData = OGGI()) {
+  const soglia = S.dati.regole?.coppa?.ammonizioniPerSqualifica || 2;
+  const ps = S.dati.partite.filter(p => p.tipo === 'coppa' && p.data < allaData && p.data <= OGGI()).sort((a, b) => a.data.localeCompare(b.data));
+  let amm = 0, debito = 0, motivo = '';
+  for (const p of ps) {
+    const x = p.giocatori?.[g.id];
+    if (debito > 0) { debito--; if (!x) continue; }   // la partita sconta una giornata
+    if (!x) continue;
+    if (x.esp || (+x.amm || 0) >= 2) { debito++; motivo = `espulso in coppa il ${dataBreve(p.data)}`; continue; }
+    amm += +x.amm || 0;
+    while (amm >= soglia) { amm -= soglia; debito++; motivo = `${soglia}ª ammonizione in coppa il ${dataBreve(p.data)}`; }
+  }
+  return { rimanenti: debito, ammonizioni: amm, soglia, motivo };
 }
 function espulsoUfficiale(g, partita) {
   return provvedimentiDi(g).some(p => /espulsi/i.test(p.ruolo) && !/non/i.test(p.ruolo) && p.dataGara === partita.data);
@@ -343,7 +361,8 @@ VISTE.home = () => {
   const allarmi = [];
   for (const g of d.giocatori.filter(g => g.attivo !== false)) {
     const ds = disciplina(g, prossima?.data || oggi);
-    ds.squalifiche.forEach(s => allarmi.push(`<div class="alert ko">🟥 <b>${esc(g.nome)}</b> squalificato: ${esc(s.testo)} <span class="sotto">(CU ${s.p.comunicato})</span></div>`));
+    ds.squalifiche.forEach(s => allarmi.push(`<div class="alert ko">🟥 <b>${esc(g.nome)}</b> squalificato: ${esc(s.testo)} <span class="sotto">(${esc(s.nota)})</span></div>`));
+    if (ds.diffidaCoppa) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato in coppa: alla prossima ammonizione salta una gara di coppa</div>`);
     if (ds.diffida) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato: alla prossima ammonizione salta una giornata <span class="sotto">(CU ${ds.diffida.comunicato})</span></div>`);
   }
   const ultimoCU = (S.lnd.comunicati || []).slice(-1)[0];
@@ -468,7 +487,7 @@ VISTE.rosa = () => {
   <div class="lista">${gs.map(g => {
     const s = statGiocatore(g, per, 'tutte'), ds = disciplina(g);
     return `<a class="voce" href="#giocatore/${g.id}"><div class="princ"><b>${esc(g.nome)} ${g.attivo === false ? '<span class="badge">non in rosa</span>' : ''}
-      ${ds.squalifiche.length ? '<span class="badge ko">squalificato</span>' : ''}${ds.diffida ? '<span class="badge medio">diffidato</span>' : ''}</b>
+      ${ds.squalifiche.map(q => `<span class="badge ko">squalificato ${q.comp}</span>`).join(' ')}${ds.diffida ? '<span class="badge medio">diffidato</span>' : ''}${ds.diffidaCoppa ? '<span class="badge medio">diffidato coppa</span>' : ''}</b>
       <span class="sotto">${g.anno || '—'} · ${esc(g.ruolo || 'ruolo?')}</span></div>
       <div class="dx"><span class="pc ${clsPct(s.pAll)}">${pct(s.pAll)}</span> all.<br><b style="color:var(--verde)">${s.tit}</b> tit · ${s.ris} pan · ${s.gol} gol</div></a>`;
   }).join('') || '<div class="vuoto">Nessun giocatore</div>'}</div>`;
@@ -489,7 +508,8 @@ VISTE.giocatore = id => {
     <button class="btn sec piccolo" data-act="pdf-giocatore" data-id="${g.id}">PDF scheda</button>
     ${navigator.canShare ? `<button class="btn sec piccolo" data-act="pdf-giocatore" data-id="${g.id}" data-condividi="1">Condividi</button>` : ''}</div>
   <p class="sotto">${g.anno || 'anno?'} · ${esc(g.ruolo || 'ruolo da indicare')}${g.piede ? ' · piede ' + esc(g.piede) : ''}</p>
-  ${ds.squalifiche.map(s => `<div class="alert ko">🟥 Squalificato: ${esc(s.testo)} (CU ${s.p.comunicato}, gara del ${dataLunga(s.p.dataGara)})</div>`).join('')}
+  ${ds.squalifiche.map(s => `<div class="alert ko">🟥 Squalificato: ${esc(s.testo)} (${esc(s.nota)}${s.p ? `, gara del ${dataLunga(s.p.dataGara)}` : ''})</div>`).join('')}
+  ${ds.diffidaCoppa ? '<div class="alert medio">⚠️ Diffidato in coppa: alla prossima ammonizione salta una gara di coppa</div>' : ''}
   ${ds.diffida ? `<div class="alert medio">⚠️ Diffidato dal CU ${ds.diffida.comunicato}: alla prossima ammonizione salta una giornata</div>` : ''}
   ${filtroTipiHtml()}
   <div class="griglia">
@@ -565,10 +585,11 @@ VISTE.partita = id => {
   const conv = Object.entries(p.giocatori || {}).map(([gid, x]) => ({ g: giocatore(gid), x })).filter(c => c.g).sort((a, b) => a.x.n - b.x.n);
   const non = S.dati.giocatori.filter(g => g.attivo !== false && !p.giocatori?.[g.id]);
   const fix = nostrePartiteCalendario().filter(c => c.data).sort((a, b) => a.data.localeCompare(b.data));
-  const squal = S.dati.giocatori.map(g => ({ g, d: disciplina(g, p.data) })).filter(x => x.d.squalifiche.length || x.d.diffida);
+  const comp = p.tipo === 'coppa' ? 'coppa' : p.tipo === 'campionato' ? 'campionato' : null;
+  const squal = S.dati.giocatori.map(g => { const d = disciplina(g, p.data); return { g, sq: d.squalifiche.filter(q => q.comp === comp), diff: comp === 'coppa' ? d.diffidaCoppa : comp === 'campionato' ? d.diffida : null }; }).filter(x => x.sq.length || x.diff);
   return `<div class="riga"><a href="#partite">← Partite</a></div>
   <h1>${esc(p.casa ? 'AVB – ' + (p.avversario || '?') : (p.avversario || '?') + ' – AVB')}</h1>
-  ${squal.map(x => x.d.squalifiche.length ? `<div class="alert ko">🟥 ${esc(x.g.nome)}: squalificato per questa gara (${esc(x.d.squalifiche[0].testo)})</div>` : `<div class="alert medio">⚠️ ${esc(x.g.nome)} è diffidato</div>`).join('')}
+  ${squal.map(x => x.sq.length ? `<div class="alert ko">🟥 ${esc(x.g.nome)}: squalificato per questa gara (${esc(x.sq[0].testo)} · ${esc(x.sq[0].nota)})</div>` : `<div class="alert medio">⚠️ ${esc(x.g.nome)} è diffidato${comp === 'coppa' ? ' in coppa' : ''}</div>`).join('')}
   <div class="card">
     <div class="due"><label class="campo">Data<input type="date" data-par="${p.id}" data-campo="data" value="${p.data}"></label>
     <label class="campo">Tipo<select data-par="${p.id}" data-campo="tipo">${Object.entries(TIPI).map(([k, v]) => `<option value="${k}" ${p.tipo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
@@ -581,6 +602,12 @@ VISTE.partita = id => {
     ${uff ? '<p class="sotto">Il risultato ufficiale arriva dal comunicato LND: lascia vuoto per usarlo.</p>' : ''}
   </div>
   ${schedaAvversario(p)}
+  <div class="card"><h3>Referto dell'arbitro</h3>
+    <p class="sotto">Fotografa il referto (anche più pagine): resta archiviato con la partita e serve per aggiornare ammonizioni ed espulsioni.</p>
+    <div class="riga">${(p.referti || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Foto ${i + 1}</button>`).join('')}
+      <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}"></label></div>
+    ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
+  </div>
   <div class="card"><h3>Note della partita</h3>
     <label class="campo">Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)<textarea rows="4" data-par="${p.id}" data-campo="indicazioni">${esc(p.indicazioni || '')}</textarea></label>
     <label class="campo">Com'è andata (gol, episodi, giudizi)<textarea rows="5" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
@@ -739,6 +766,13 @@ const AZIONI = {
     if (c) Object.assign(p, { giornata: c.giornata, fase: c.fase, casa: eNoi(c.casa), avversario: nomeBreve(eNoi(c.casa) ? c.ospite : c.casa) });
     S.dati.partite.push(p); modificato(p); location.hash = `partita/${p.id}`;
   },
+  'apri-referto': async b => {
+    try {
+      const r = await fetch(`https://api.github.com${percorso(b.dataset.path)}?ref=${S.imp.branch}`, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw', Authorization: `Bearer ${S.imp.token}` } });
+      if (!r.ok) throw new Error('GitHub ' + r.status);
+      window.open(URL.createObjectURL(await r.blob()), '_blank');
+    } catch (e) { avviso('Non riesco ad aprire la foto: ' + e.message); }
+  },
   'apri-fixture': b => {
     const c = nostrePartiteCalendario().find(f => f.giornata === +b.dataset.g && f.fase === b.dataset.f); if (!c) return;
     const p = { id: nuovoId('p'), data: c.data, tipo: 'campionato', giornata: c.giornata, fase: c.fase, casa: eNoi(c.casa),
@@ -875,8 +909,25 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT') return;
   const f = AZIONI[b.dataset.act]; if (f) { e.preventDefault(); f(b, e); }
 });
+async function caricaReferti(input) {
+  const p = S.dati.partite.find(x => x.id === input.dataset.referto); if (!p || !input.files.length) return;
+  p.referti = p.referti || [];
+  for (const f of input.files) {
+    avviso(`Carico la foto ${p.referti.length + 1}…`, 8000);
+    const img = await createImageBitmap(f);
+    const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
+    const nome = `referti/${S.stagione}/${p.data} ${(p.avversario || 'partita').replace(/[^\w\- ]/g, '')} ${p.referti.length + 1}.jpg`;
+    try { await scriviBinario(nome, b64, `app: referto ${p.data}`); p.referti.push(nome); modificato(p); }
+    catch (e) { avviso('Errore nel caricamento: ' + e.message, 5000); return; }
+  }
+  avviso('Referto salvato ✓'); render();
+}
 document.addEventListener('change', e => {
   const i = e.target;
+  if (i.dataset.referto) { caricaReferti(i); return; }
   if (i.dataset.actChange === 'stagione-vista') { S.imp.stagioneVista = i.value; salvaImp(); S.altre = {}; sincronizza(); return; }
   const val = i.type === 'checkbox' ? i.checked : i.value;
   if (i.dataset.g) {
@@ -955,6 +1006,7 @@ function pdfRiepilogo(pers) {
       startY: 31, margin: { left: 10, right: 10 }, theme: 'grid',
       styles: { fontSize: 8.2, cellPadding: { top: 1.05, bottom: 1.05, left: 1.4, right: 1.4 }, halign: 'center', lineColor: [215, 222, 218] },
       headStyles: { fillColor: [227, 239, 233], textColor: [15, 61, 46], fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [235, 242, 238] },
       columnStyles: { 1: { halign: 'left', fontStyle: 'bold' } },
       head: [
         [{ content: '', colSpan: 3 }, { content: 'ALLENAMENTI', colSpan: 5 }, { content: 'PARTITE', colSpan: 7 }, { content: 'TOTALE', colSpan: 1 }],
@@ -983,15 +1035,16 @@ function pdfGiocatore(g) {
   });
   doc.setTextColor(30);
   let y = 48;
-  if (ds.squalifiche.length || ds.diffida) {
+  if (ds.squalifiche.length || ds.diffida || ds.diffidaCoppa) {
     doc.setFontSize(9.5); doc.setTextColor(170, 40, 30);
-    ds.squalifiche.forEach(s => { doc.text(`Squalifica: ${s.testo} (CU ${s.p.comunicato})`, 12, y); y += 5; });
+    ds.squalifiche.forEach(s => { doc.text(`Squalifica: ${s.testo} (${s.nota})`, 12, y); y += 5; });
     if (ds.diffida) { doc.text(`Diffidato dal CU ${ds.diffida.comunicato}`, 12, y); y += 5; }
+    if (ds.diffidaCoppa) { doc.text('Diffidato in coppa (alla prossima ammonizione salta una gara di coppa)', 12, y); y += 5; }
     doc.setTextColor(30); y += 1;
   }
   doc.autoTable({
     startY: y, margin: { left: 12, right: 12 }, theme: 'grid',
-    styles: { fontSize: 8.5, cellPadding: 1.5, halign: 'center' }, headStyles: { fillColor: [227, 239, 233], textColor: [15, 61, 46] },
+    styles: { fontSize: 8.5, cellPadding: 1.5, halign: 'center' }, headStyles: { fillColor: [227, 239, 233], textColor: [15, 61, 46] }, alternateRowStyles: { fillColor: [235, 242, 238] },
     columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } },
     head: [['Periodo', 'Pres.', 'Ass.', 'Inf.', 'Mal.', '% all.', 'Conv.', 'Tit.', 'Min', 'Gol', 'Amm.', 'Esp.', '% tot.']],
     body: pers.map(p => { const r = statGiocatore(g, p, f); return (r.sed || r.par) ? [p.nome, r.P, r.A, r.I, r.M, pct(r.pAll), `${r.conv}/${r.par}`, r.tit, r.min, r.gol, r.amm, r.esp, pct(r.pTot)] : null; }).filter(Boolean),
