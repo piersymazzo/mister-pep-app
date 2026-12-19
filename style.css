@@ -14,7 +14,7 @@ button, input, select, textarea { font: inherit; }
 .barra { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between;
   background: var(--verde); color: #fff; padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top)); }
 .titolo { display: flex; align-items: center; gap: 10px; font-weight: 600; }
-.logo { background: var(--oro); color: var(--verde); border-radius: 8px; padding: 2px 7px; font-weight: 800; font-size: 13px; }
+.logo { background: #fcfcfc; border-radius: 8px; width: 34px; height: 34px; padding: 2px; display: block; }
 .stato { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 20px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
 .ingranaggio { color: #fff; text-decoration: none; font-size: 20px; padding: 0 4px; }
 .stato.ko { background: var(--ko); } .stato.attesa { background: var(--medio); }
