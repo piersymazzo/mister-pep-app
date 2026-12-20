@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.8.1';
+const VERSIONE = '1.8.2';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -368,14 +368,16 @@ VISTE.home = () => {
   const ultime = d.partite.filter(p => p.data < oggi && risultato(p)).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 3);
   const cl = S.lnd.classifica?.righe || [];
   const pos = cl.findIndex(r => eNoi(r.squadra));
-  const allarmi = [];
+  const allarmi = [], diffCamp = [], diffCoppa = [];
   for (const g of d.giocatori.filter(g => g.attivo !== false)) {
     const ds = disciplina(g, prossima?.data || oggi);
     if (g.infDal) allarmi.push(`<div class="alert medio">🩹 <b>${esc(g.nome)}</b> indisponibile dal ${dataBreve(g.infDal)}${g.infNota ? ' (' + esc(g.infNota) + ')' : ''} · rientro ${g.infRientro ? 'previsto ' + dataBreve(g.infRientro) : 'da definire'}</div>`);
     ds.squalifiche.forEach(s => allarmi.push(`<div class="alert ko">🟥 <b>${esc(g.nome)}</b> squalificato: ${esc(s.testo)} <span class="sotto">(${esc(s.nota)})</span></div>`));
-    if (ds.diffidaCoppa) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato in coppa: alla prossima ammonizione salta una gara di coppa</div>`);
-    if (ds.diffida) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato: alla prossima ammonizione salta una giornata <span class="sotto">(CU ${ds.diffida.comunicato})</span></div>`);
+    if (ds.diffidaCoppa) diffCoppa.push(esc(g.nome));
+    if (ds.diffida) diffCamp.push(esc(g.nome));
   }
+  if (diffCamp.length) allarmi.push(`<div class="alert medio">⚠️ <b>Diffidati in campionato:</b> ${diffCamp.join(' - ')} <span class="sotto">(alla prossima ammonizione saltano una giornata)</span></div>`);
+  if (diffCoppa.length) allarmi.push(`<div class="alert medio">⚠️ <b>Diffidati in coppa:</b> ${diffCoppa.join(' - ')} <span class="sotto">(alla prossima ammonizione saltano una gara di coppa)</span></div>`);
   const ultimoCU = (S.lnd.comunicati || []).slice(-1)[0];
   const sq = statSquadra(periodi()[0], 'tutte');
   return `
