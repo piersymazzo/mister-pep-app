@@ -146,3 +146,15 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
 .riga.marc input[type=number] { flex: 0 0 64px; }
 .lettura { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #f3f7f5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .lettura.attesa { background: #fdf1d4; }
+
+/* Rosa: statistiche compatte (v1.8.3) */
+.voce .dx.stat-rosa { font-size: 12px; line-height: 1.55; white-space: nowrap; }
+.stat-rosa b { color: var(--testo); }
+.stat-rosa b.tit { color: var(--verde); }
+.pallini { display: inline-flex; gap: 3px; vertical-align: middle; }
+.pal { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #c9d1cd; }
+.pal.P { background: var(--ok); } .pal.A { background: var(--ko); } .pal.I { background: var(--medio); } .pal.M { background: #9aa3a0; }
+.cart { display: inline-block; width: 7px; height: 10px; border-radius: 1.5px; margin: 0 2px 0 3px; vertical-align: -1px; }
+.cart.g { background: #f2c200; } .cart.r { background: var(--ko); }
+.riga-ruolo { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pallini { margin-right: 4px; }

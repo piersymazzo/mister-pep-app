@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.8.2';
+const VERSIONE = '1.8.3';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -533,10 +533,23 @@ VISTE.rosa = () => {
     const s = statGiocatore(g, per, 'tutte'), ds = disciplina(g);
     return `<a class="voce" href="#giocatore/${g.id}"><div class="princ"><b>${esc(g.nome)} ${g.attivo === false ? '<span class="badge">non in rosa</span>' : ''}${g.infDal ? ' <span class="badge ko">🩹 indisponibile</span>' : ''}
       ${ds.squalifiche.map(q => `<span class="badge ko">squalificato ${q.comp}</span>`).join(' ')}${ds.diffida ? '<span class="badge medio">diffidato</span>' : ''}${ds.diffidaCoppa ? '<span class="badge medio">diffidato coppa</span>' : ''}</b>
-      <span class="sotto">${g.anno || '—'} · ${esc(g.ruolo || 'ruolo?')}</span></div>
-      <div class="dx"><span class="pc ${clsPct(s.pAll)}">${pct(s.pAll)}</span> all.<br><b style="color:var(--verde)">${s.tit}</b> tit · ${s.ris} pan · ${s.gol} gol</div></a>`;
-  }).join('') || '<div class="vuoto">Nessun giocatore</div>'}</div>`;
+      <span class="sotto riga-ruolo">${ultimiAll(g)}${g.anno || '—'} · ${esc(g.ruolo || 'ruolo?')}</span></div>
+      <div class="dx stat-rosa">
+        <div><span class="pc ${clsPct(s.pAll)}" title="Presenze agli allenamenti: ${s.P}/${s.sed}">${pct(s.pAll)}</span> all. · <b title="Convocato in ${s.conv} partite su ${s.par}">${s.conv}/${s.par}</b> conv.</div>
+        <div><b class="tit" title="Titolare">${s.tit}</b> tit · ${s.ent}/${s.ris} entr. · <span title="Minuti giocati${s.par ? ': ' + pct(s.min / (s.par * 90)) + ' dei minuti disponibili' : ''}">${s.min}'</span></div>
+        ${s.gol || s.amm || s.esp ? `<div>${s.gol ? `<b>${s.gol}</b> gol` : ''}${s.amm ? ` <i class="cart g" title="Ammonizioni"></i>${s.amm}` : ''}${s.esp ? ` <i class="cart r" title="Espulsioni"></i>${s.esp}` : ''}</div>` : ''}
+      </div></a>`;
+  }).join('') || '<div class="vuoto">Nessun giocatore</div>'}</div>
+  <p class="sotto">all. = % presenze agli allenamenti · conv. = convocazioni / partite giocate · entr. = entrato dalla panchina / volte in panchina · pallini = ultimi 5 allenamenti (verde presente, rosso assente, giallo infortunato, grigio malato). Dati di tutta la stagione, partite già giocate.</p>`;
 };
+// ultimi 5 allenamenti segnati del giocatore, dal più vecchio al più recente
+function ultimiAll(g) {
+  const oggi = OGGI();
+  const v = S.dati.allenamenti.filter(a => a.data <= oggi && a.presenze?.[g.id]).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 5).reverse();
+  if (!v.length) return '';
+  const nomi = { P: 'presente', A: 'assente', I: 'infortunato', M: 'malato' };
+  return `<span class="pallini">${v.map(a => { const x = a.presenze[g.id]; return `<i class="pal ${x}" title="${dataBreve(a.data)}: ${nomi[x] || x}"></i>`; }).join('')}</span> `;
+}
 
 VISTE.giocatore = id => {
   const g = giocatore(id); if (!g) return '<div class="vuoto">Giocatore non trovato</div>';
