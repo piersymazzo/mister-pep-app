@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.8.0';
+const VERSIONE = '1.8.1';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -1102,6 +1102,10 @@ document.addEventListener('change', e => {
 
 // ------------------------------------------------------------------ PDF
 const VERDE = [15, 61, 46];
+let LOGO_PDF = null;   // logo Mister Pep (dataURL), caricato all'avvio
+fetch('icone/logo-pdf.png').then(r => r.blob()).then(b => new Promise(ok => {
+  const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b);
+})).then(d => { LOGO_PDF = d; }).catch(() => {});
 function nuovoPdf(orient = 'landscape') {
   const { jsPDF } = window.jspdf; return new jsPDF({ orientation: orient, unit: 'mm', format: 'a4' });
 }
@@ -1110,7 +1114,12 @@ function intestazionePdf(doc, titolo, sotto) {
   doc.setFillColor(...VERDE); doc.rect(0, 0, w, 20, 'F');
   doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(titolo, 12, 10);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.text(sotto, 12, 16);
-  doc.setFontSize(8); doc.text(`Aggiornato al ${dataLunga(OGGI())}`, w - 12, 16, { align: 'right' });
+  const dx = LOGO_PDF ? 32 : 12;
+  if (LOGO_PDF) {
+    doc.setFillColor(255); doc.circle(w - 21, 10, 8.6, 'F');
+    doc.addImage(LOGO_PDF, 'PNG', w - 29.5, 1.5, 17, 17);
+  }
+  doc.setFontSize(8); doc.text(`Aggiornato al ${dataLunga(OGGI())}`, w - dx, 16, { align: 'right' });
   doc.setTextColor(30);
 }
 function coloraPct(data) {
