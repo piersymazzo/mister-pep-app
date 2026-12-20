@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.7.1';
+const VERSIONE = '1.8.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -371,6 +371,7 @@ VISTE.home = () => {
   const allarmi = [];
   for (const g of d.giocatori.filter(g => g.attivo !== false)) {
     const ds = disciplina(g, prossima?.data || oggi);
+    if (g.infDal) allarmi.push(`<div class="alert medio">🩹 <b>${esc(g.nome)}</b> indisponibile dal ${dataBreve(g.infDal)}${g.infNota ? ' (' + esc(g.infNota) + ')' : ''} · rientro ${g.infRientro ? 'previsto ' + dataBreve(g.infRientro) : 'da definire'}</div>`);
     ds.squalifiche.forEach(s => allarmi.push(`<div class="alert ko">🟥 <b>${esc(g.nome)}</b> squalificato: ${esc(s.testo)} <span class="sotto">(${esc(s.nota)})</span></div>`));
     if (ds.diffidaCoppa) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato in coppa: alla prossima ammonizione salta una gara di coppa</div>`);
     if (ds.diffida) allarmi.push(`<div class="alert medio">⚠️ <b>${esc(g.nome)}</b> è diffidato: alla prossima ammonizione salta una giornata <span class="sotto">(CU ${ds.diffida.comunicato})</span></div>`);
@@ -528,7 +529,7 @@ VISTE.rosa = () => {
   return `<div class="riga"><h1>Rosa</h1><span class="spazio"></span><button class="btn" data-act="nuovo-giocatore">+ Giocatore</button></div>
   <div class="lista">${gs.map(g => {
     const s = statGiocatore(g, per, 'tutte'), ds = disciplina(g);
-    return `<a class="voce" href="#giocatore/${g.id}"><div class="princ"><b>${esc(g.nome)} ${g.attivo === false ? '<span class="badge">non in rosa</span>' : ''}
+    return `<a class="voce" href="#giocatore/${g.id}"><div class="princ"><b>${esc(g.nome)} ${g.attivo === false ? '<span class="badge">non in rosa</span>' : ''}${g.infDal ? ' <span class="badge ko">🩹 indisponibile</span>' : ''}
       ${ds.squalifiche.map(q => `<span class="badge ko">squalificato ${q.comp}</span>`).join(' ')}${ds.diffida ? '<span class="badge medio">diffidato</span>' : ''}${ds.diffidaCoppa ? '<span class="badge medio">diffidato coppa</span>' : ''}</b>
       <span class="sotto">${g.anno || '—'} · ${esc(g.ruolo || 'ruolo?')}</span></div>
       <div class="dx"><span class="pc ${clsPct(s.pAll)}">${pct(s.pAll)}</span> all.<br><b style="color:var(--verde)">${s.tit}</b> tit · ${s.ris} pan · ${s.gol} gol</div></a>`;
@@ -553,6 +554,12 @@ VISTE.giocatore = id => {
   ${ds.squalifiche.map(s => `<div class="alert ko">🟥 Squalificato: ${esc(s.testo)} (${esc(s.nota)}${s.p ? `, gara del ${dataLunga(s.p.dataGara)}` : ''})</div>`).join('')}
   ${ds.diffidaCoppa ? '<div class="alert medio">⚠️ Diffidato in coppa: alla prossima ammonizione salta una gara di coppa</div>' : ''}
   ${ds.diffida ? `<div class="alert medio">⚠️ Diffidato dal CU ${ds.diffida.comunicato}: alla prossima ammonizione salta una giornata</div>` : ''}
+  <details class="card" ${g.infDal ? 'open' : ''}><summary><b>🩹 Disponibilità</b> ${g.infDal ? `<span class="badge ko">indisponibile dal ${dataBreve(g.infDal)}</span>` : '<span class="badge ok">disponibile</span>'}</summary>
+    <div class="due" style="margin-top:8px"><label class="campo">Indisponibile dal (vuoto = disponibile)<input type="date" data-g="${g.id}" data-campo="infDal" value="${g.infDal || ''}"></label>
+    <label class="campo">Rientro previsto<input type="date" data-g="${g.id}" data-campo="infRientro" value="${g.infRientro || ''}"></label></div>
+    <label class="campo">Motivo (breve)<input data-g="${g.id}" data-campo="infNota" value="${esc(g.infNota || '')}" placeholder="es. infortunio, malattia"></label>
+    ${g.infDal ? `<button class="btn sec piccolo" data-act="rientrato" data-id="${g.id}">✓ Rientrato, di nuovo disponibile</button>` : ''}
+  </details>
   ${filtroTipiHtml()}
   <div class="griglia">
     <div class="kpi"><b class="pc ${clsPct(tot.pAll)}">${pct(tot.pAll)}</b><span>allenamenti (${tot.P}/${tot.sed})</span><div class="barra-pct"><i style="width:${(tot.pAll || 0) * 100}%"></i></div></div>
@@ -842,6 +849,7 @@ function detta(b) {
 
 const AZIONI = {
   detta: b => detta(b),
+  rientrato: b => { const g = giocatore(b.dataset.id); delete g.infDal; delete g.infRientro; delete g.infNota; modificato(g); render(); },
   'chiedi-lettura': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); p.letturaRichiesta = OGGI(); modificato(p); render();
     avviso('In coda ✓ Scrivi a Claude "leggi i referti" e aggiorna tutte le partite in coda.', 5000); },
   'annulla-lettura': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); delete p.letturaRichiesta; modificato(p); render(); },
