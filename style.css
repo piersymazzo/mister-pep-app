@@ -144,3 +144,5 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
 .riga.marc { margin-bottom: 6px; flex-wrap: nowrap; }
 .riga.marc input { flex: 1; min-width: 0; padding: 7px; border: 1px solid var(--bordo); border-radius: 9px; font: inherit; }
 .riga.marc input[type=number] { flex: 0 0 64px; }
+.lettura { margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: #f3f7f5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.lettura.attesa { background: #fdf1d4; }

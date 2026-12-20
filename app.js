@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.7.0';
+const VERSIONE = '1.7.1';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -94,7 +94,11 @@ function unisci(remoto, locale) {
   for (const c of COLLEZIONI) {
     const m = new Map();
     (remoto[c] || []).forEach(x => m.set(x.id, x));
-    (locale[c] || []).forEach(x => { const r = m.get(x.id); if (!r || (x.agg || 0) > (r.agg || 0)) m.set(x.id, x); });
+    (locale[c] || []).forEach(x => {
+      const r = m.get(x.id); if (!r || (x.agg || 0) > (r.agg || 0)) m.set(x.id, x);
+      if (r && c === 'partite') { const v = m.get(x.id), a = v === x ? r : x; // documenti caricati: mai persi
+        for (const k of ['referti', 'distinteAvv']) if ((a[k] || []).length) v[k] = [...new Set([...(v[k] || []), ...a[k]])]; }
+    });
     const ordine = (locale[c] || []).map(x => x.id);
     out[c] = [...m.values()].filter(x => !tomb.has(x.id))
       .sort((a, b) => (ordine.indexOf(a.id) + 1 || 1e9) - (ordine.indexOf(b.id) + 1 || 1e9));
@@ -417,7 +421,7 @@ function vocePartita(p) {
   const titolo = p.casa ? `AVB – ${p.avversario || '?'}` : `${p.avversario || '?'} – AVB`;
   const sotto = [dataBreve(p.data), p.giornata ? `${p.giornata}ª ${p.fase === 'R' ? 'rit.' : 'and.'}` : ''].filter(Boolean).join(' · ');
   const tipo = TIPI[p.tipo] ? p.tipo : 'campionato';
-  return `<a class="voce tipo-${tipo}" href="#partita/${p.id}"><div class="princ"><b>${tipo !== 'campionato' ? `<span class="badge tipo ${tipo}">${TIPI[tipo]}</span> ` : ''}${esc(titolo)}</b><span class="sotto">${esc(sotto)} · ${Object.keys(p.giocatori || {}).length} convocati</span></div>
+  return `<a class="voce tipo-${tipo}" href="#partita/${p.id}"><div class="princ"><b>${tipo !== 'campionato' ? `<span class="badge tipo ${tipo}">${TIPI[tipo]}</span> ` : ''}${esc(titolo)}${(p.referti || []).length ? ` <span title="referto caricato${p.refertoLetto ? ' e letto' : ''}">${p.refertoLetto ? '📄✓' : p.letturaRichiesta ? '📄⏳' : '📄'}</span>` : ''}</b><span class="sotto">${esc(sotto)} · ${Object.keys(p.giocatori || {}).length} convocati</span></div>
     ${r ? `<span class="ris ${e}">${punteggio(p, r)}</span>` : '<span class="sotto">–</span>'}</a>`;
 }
 
@@ -461,6 +465,17 @@ function commentoAvversario(avv, data) {
   const mc = marcatoriContro(avv); if (mc) righe.push(`<b>Ci hanno segnato:</b> ${mc}`);
   return `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bordo);font-size:13px;line-height:1.55">${righe.join('<br>')}</div>`;
 }
+// ---- lettura dei documenti: la fa Claude su richiesta (gratis); il pulsante mette la partita in coda
+function statoLettura(p) {
+  const doc = (p.referti || []).length + (p.distinteAvv || []).length;
+  if (!doc) return '';
+  const nuovi = !p.refertoLetto || (p.docAgg || 0) > new Date(p.refertoLetto + 'T23:59').getTime();
+  if (p.letturaRichiesta && nuovi) return `<div class="lettura attesa">⏳ <b>In coda per la lettura</b> dal ${dataBreve(p.letturaRichiesta)}: Claude aggiornerà gol, cartellini, sostituzioni e minuti, marcatori avversari.
+    <button class="btn sec piccolo" data-act="annulla-lettura" data-id="${p.id}">Annulla</button></div>`;
+  return `<div class="lettura">${p.refertoLetto && !nuovi ? `✓ Letto il ${dataLunga(p.refertoLetto)}. ` : ''}<button class="btn" data-act="chiedi-lettura" data-id="${p.id}">🔎 ${p.refertoLetto && !nuovi ? 'Rileggi' : 'Leggi'} referto e distinta</button>
+    <span class="sotto">Gol, ammonizioni, espulsioni, sostituzioni e minuti, marcatori avversari.</span></div>`;
+}
+
 // ---- marcatori avversari: [{nome, gol}] per partita; i nomi dalla loro distinta (p.rosaAvv) se letta
 function cardMarcatoriAvv(p) {
   const m = p.marcatoriAvv || [], r = risultato(p), tot = m.reduce((s, x) => s + (+x.gol || 0), 0);
@@ -629,15 +644,16 @@ VISTE.partita = id => {
     ${uff ? '<p class="sotto">Il risultato ufficiale arriva dal comunicato LND: lascia vuoto per usarlo.</p>' : ''}
   </div>
   ${schedaAvversario(p)}
-  <div class="card"><h3>Referto dell'arbitro</h3>
+  <div class="card"><h3>Referto dell'arbitro ${(p.referti || []).length ? `<span class="badge ok">✓ ${p.referti.length} foto caricat${p.referti.length > 1 ? 'e' : 'a'}</span>` : '<span class="badge">non caricato</span>'}</h3>
     <p class="sotto">Fotografa il referto (anche più pagine): resta archiviato con la partita e serve per aggiornare ammonizioni ed espulsioni.</p>
     <div class="riga">${(p.referti || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Foto ${i + 1}</button>`).join('')}
       <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}" data-doc="referti"></label></div>
     ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
-    <h3 style="margin-top:14px">Distinta degli avversari</h3>
+    <h3 style="margin-top:14px">Distinta degli avversari ${(p.distinteAvv || []).length ? `<span class="badge ok">✓ caricata</span>` : '<span class="badge">non caricata</span>'}</h3>
     <p class="sotto">Foto o PDF della loro distinta: serve per i nomi dei marcatori avversari.</p>
     <div class="riga">${(p.distinteAvv || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Distinta ${i + 1}</button>`).join('')}
       <label class="btn piccolo" style="cursor:pointer">📎 Carica distinta<input type="file" accept="image/*,application/pdf" multiple hidden data-referto="${p.id}" data-doc="distinteAvv"></label></div>
+    ${statoLettura(p)}
   </div>
   ${cardMarcatoriAvv(p)}
   <div class="card"><h3>Note della partita</h3>
@@ -814,8 +830,9 @@ function detta(b) {
   };
   rec.onend = () => {
     DETTATURA = null;
-    if (finale.trim()) { p[campo] = testa + testo(); modificato(p); avviso('Appunti aggiunti ✓'); }
-    const a = area(); if (a) a.value = p[campo] || '';
+    const q = S.dati.partite.find(x => x.id === par) || p;
+    if (finale.trim()) { q[campo] = testa + testo(); modificato(q); avviso('Appunti aggiunti ✓'); }
+    const a = area(); if (a) a.value = q[campo] || '';
     document.querySelectorAll('[data-act="detta"]').forEach(x => { x.classList.remove('rec'); x.textContent = '🎤 Detta'; });
   };
   DETTATURA = { rec, par, campo };
@@ -825,6 +842,9 @@ function detta(b) {
 
 const AZIONI = {
   detta: b => detta(b),
+  'chiedi-lettura': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); p.letturaRichiesta = OGGI(); modificato(p); render();
+    avviso('In coda ✓ Scrivi a Claude "leggi i referti" e aggiorna tutte le partite in coda.', 5000); },
+  'annulla-lettura': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); delete p.letturaRichiesta; modificato(p); render(); },
   'marc-add': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); (p.marcatoriAvv = p.marcatoriAvv || []).push({ nome: '', gol: 1 }); modificato(p); render(); setTimeout(() => { const i = document.querySelectorAll(`[data-marc="${p.id}"][data-mcampo="nome"]`); i[i.length - 1]?.focus(); }, 30); },
   'marc-del': b => { const p = S.dati.partite.find(x => x.id === b.dataset.id); p.marcatoriAvv.splice(+b.dataset.i, 1); if (!p.marcatoriAvv.length) delete p.marcatoriAvv; modificato(p); render(); },
   sincronizza: () => sincronizza(),
@@ -997,7 +1017,8 @@ document.addEventListener('click', e => {
   const f = AZIONI[b.dataset.act]; if (f) { e.preventDefault(); f(b, e); }
 });
 async function caricaReferti(input) {
-  const p = S.dati.partite.find(x => x.id === input.dataset.referto); if (!p || !input.files.length) return;
+  const pid = input.dataset.referto, trova = () => S.dati.partite.find(x => x.id === pid);
+  let p = trova(); if (!p || !input.files.length) return;
   const tipo = input.dataset.doc === 'distinteAvv' ? 'distinteAvv' : 'referti';
   const cartella = tipo === 'referti' ? 'referti' : 'distinte-avversari', etichetta = tipo === 'referti' ? 'referto' : 'distinta';
   p[tipo] = p[tipo] || [];
@@ -1016,7 +1037,11 @@ async function caricaReferti(input) {
       b64 = c.toDataURL('image/jpeg', 0.82).split(',')[1];
     }
     const nome = `${cartella}/${S.stagione}/${p.data} ${(p.avversario || 'partita').replace(/[^\w\- ]/g, '')} ${p[tipo].length + 1}.${ext}`;
-    try { await scriviBinario(nome, b64, `app: ${etichetta} ${p.data}`); p[tipo].push(nome); modificato(p); }
+    try {
+      await scriviBinario(nome, b64, `app: ${etichetta} ${p.data}`);
+      p = trova() || p; // durante il caricamento la sincronizzazione può aver sostituito l'oggetto
+      p[tipo] = [...new Set([...(p[tipo] || []), nome])]; p.docAgg = Date.now(); modificato(p);
+    }
     catch (e) { avviso('Errore nel caricamento: ' + e.message, 5000); return; }
   }
   avviso(tipo === 'referti' ? 'Referto salvato ✓' : 'Distinta salvata ✓'); render();
