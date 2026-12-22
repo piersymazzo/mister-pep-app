@@ -1,6 +1,6 @@
 // Service worker: l'app funziona anche senza rete (i dati restano sul dispositivo
 // e si sincronizzano appena torna la connessione). Le chiamate a GitHub non passano dalla cache.
-const CACHE = 'mister-pep-v1.11.1';
+const CACHE = 'mister-pep-v1.11.2';
 const FILE = [
   './', './index.html', './style.css', './app.js', './chat.js', './distinta.js', './formazione.js', './manifest.webmanifest',
   './vendor/jspdf.umd.min.js', './vendor/jspdf.plugin.autotable.min.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
@@ -22,10 +22,11 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   // rete prima (per avere sempre l'ultima versione), cache se offline
   e.respondWith(
-    fetch(e.request).then(r => {
+    // no-cache: chiede sempre al sito se il file è cambiato (la cache del browser di GitHub dura 10 minuti)
+    fetch(e.request, { cache: 'no-cache' }).then(r => {
       const copia = r.clone();
       caches.open(CACHE).then(c => c.put(e.request, copia));
       return r;
-    }).catch(() => caches.match(e.request).then(r => r || caches.match('./index.html')))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
   );
 });
