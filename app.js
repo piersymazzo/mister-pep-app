@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.8.4';
+const VERSIONE = '1.9.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -304,6 +304,14 @@ function statGiocatore(g, per, f, dati = S.dati) {
   r.pConv = r.par ? r.conv / r.par : null;
   r.pTot = (r.sed + r.par) ? (r.P + r.conv) / (r.sed + r.par) : null;
   return r;
+}
+// come ha giocato un giocatore in una partita (scheda PDF e chat)
+function ruoloInPartita(p, g) {
+  const x = p.giocatori?.[g.id];
+  if (!x || !(x.n > 0)) return { cls: 'nc', ruolo: 'Non convocato', x: null };
+  if (x.n <= 11) return { cls: 'tit', ruolo: (+x.min || 0) < 90 ? 'Titolare (sostituito)' : 'Titolare', x };
+  if (+x.min > 0) return { cls: 'sub', ruolo: 'Subentrato', x };
+  return { cls: 'pan', ruolo: 'In panchina, non entrato', x };
 }
 function statRosa(per, f) {
   return S.dati.giocatori.map(g => statGiocatore(g, per, f)).filter(r => r.g.attivo !== false || r.sed + r.conv > 0);
@@ -1214,13 +1222,8 @@ function pdfGiocatore(g) {
   const partite = S.dati.partite.filter(p => p.data <= OGGI() && filtroTipo(p, f) && Object.keys(p.giocatori || {}).length).sort((a, b) => a.data.localeCompare(b.data));
   const conta = { tit: 0, sub: 0, pan: 0, nc: 0 }; let minTot = 0;
   const righe = partite.map(p => {
-    const x = p.giocatori[g.id], r = risultato(p), conv = x && x.n > 0;
+    const { x, ruolo, cls } = ruoloInPartita(p, g), r = risultato(p), conv = !!x;
     const esp = (x && x.esp) || espulsoUfficiale(g, p);
-    let ruolo, cls;
-    if (!conv) { ruolo = 'Non convocato'; cls = 'nc'; }
-    else if (x.n <= 11) { ruolo = (+x.min || 0) < 90 ? 'Titolare (sostituito)' : 'Titolare'; cls = 'tit'; }
-    else if (+x.min > 0) { ruolo = 'Subentrato'; cls = 'sub'; }
-    else { ruolo = 'In panchina, non entrato'; cls = 'pan'; }
     conta[cls]++; if (conv) minTot += +x.min || 0;
     return { cls, riga: [dataBreve(p.data), p.casa ? `AVB - ${p.avversario}` : `${p.avversario} - AVB`, TIPI[p.tipo], r ? `${punteggio(p, r)} ${esito(r)}` : '',
       conv ? x.n : '', ruolo, conv ? `${x.min || 0}'` : '', conv && x.gol ? x.gol : '', [conv && x.amm ? `${x.amm} amm.` : '', esp ? 'esp.' : ''].filter(Boolean).join(' ')] };
