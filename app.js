@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.8.3';
+const VERSIONE = '1.8.4';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -1210,17 +1210,46 @@ function pdfGiocatore(g) {
     body: pers.map(p => { const r = statGiocatore(g, p, f); return (r.sed || r.par) ? [p.nome, r.P, r.A, r.I, r.M, pct(r.pAll), `${r.conv}/${r.par}`, r.tit, r.min, r.gol, r.amm, r.esp, pct(r.pTot)] : null; }).filter(Boolean),
     didParseCell: coloraPct,
   });
-  const partite = S.dati.partite.filter(p => p.giocatori?.[g.id] && p.data <= OGGI() && filtroTipo(p, f)).sort((a, b) => a.data.localeCompare(b.data));
-  doc.autoTable({
-    startY: doc.lastAutoTable.finalY + 6, margin: { left: 12, right: 12 }, theme: 'striped',
-    styles: { fontSize: 8.5, cellPadding: 1.4 }, headStyles: { fillColor: VERDE },
-    head: [['Data', 'Partita', 'Tipo', 'Ris.', 'N.', 'Min', 'Gol', 'Cart.']],
-    body: partite.map(p => { const x = p.giocatori[g.id], r = risultato(p); const esp = x.esp || espulsoUfficiale(g, p);
-      return [dataBreve(p.data), p.casa ? `AVB - ${p.avversario}` : `${p.avversario} - AVB`, TIPI[p.tipo], r ? punteggio(p, r) : '', x.n <= 11 ? x.n : `${x.n} (pan.)`, `${x.min || 0}'`, x.gol || '', [x.amm ? `${x.amm} amm.` : '', esp ? 'esp.' : ''].filter(Boolean).join(' ')]; }),
+  // Dettaglio partita per partita: tutte le partite con la distinta inserita, anche quelle senza convocazione
+  const partite = S.dati.partite.filter(p => p.data <= OGGI() && filtroTipo(p, f) && Object.keys(p.giocatori || {}).length).sort((a, b) => a.data.localeCompare(b.data));
+  const conta = { tit: 0, sub: 0, pan: 0, nc: 0 }; let minTot = 0;
+  const righe = partite.map(p => {
+    const x = p.giocatori[g.id], r = risultato(p), conv = x && x.n > 0;
+    const esp = (x && x.esp) || espulsoUfficiale(g, p);
+    let ruolo, cls;
+    if (!conv) { ruolo = 'Non convocato'; cls = 'nc'; }
+    else if (x.n <= 11) { ruolo = (+x.min || 0) < 90 ? 'Titolare (sostituito)' : 'Titolare'; cls = 'tit'; }
+    else if (+x.min > 0) { ruolo = 'Subentrato'; cls = 'sub'; }
+    else { ruolo = 'In panchina, non entrato'; cls = 'pan'; }
+    conta[cls]++; if (conv) minTot += +x.min || 0;
+    return { cls, riga: [dataBreve(p.data), p.casa ? `AVB - ${p.avversario}` : `${p.avversario} - AVB`, TIPI[p.tipo], r ? `${punteggio(p, r)} ${esito(r)}` : '',
+      conv ? x.n : '', ruolo, conv ? `${x.min || 0}'` : '', conv && x.gol ? x.gol : '', [conv && x.amm ? `${x.amm} amm.` : '', esp ? 'esp.' : ''].filter(Boolean).join(' ')] };
   });
+  let y2 = doc.lastAutoTable.finalY + 7;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...VERDE); doc.text('Dettaglio partite', 12, y2);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(60);
+  const minDisp = partite.length * 90;
+  doc.text(`Titolare ${conta.tit} · subentrato ${conta.sub} · in panchina senza entrare ${conta.pan} · non convocato ${conta.nc}  ·  minuti ${minTot} su ${minDisp} (${minDisp ? Math.round(minTot / minDisp * 100) : 0}%)`, 12, y2 + 5);
+  doc.setTextColor(30);
+  const COL = { tit: [31, 138, 76], sub: [15, 61, 46], pan: [170, 110, 0], nc: [140, 140, 140] };
+  doc.autoTable({
+    startY: y2 + 8, margin: { left: 12, right: 12 }, theme: 'striped',
+    styles: { fontSize: 8, cellPadding: 1.3, valign: 'middle' }, headStyles: { fillColor: VERDE },
+    columnStyles: { 3: { halign: 'center' }, 4: { halign: 'center' }, 6: { halign: 'center' }, 7: { halign: 'center' } },
+    head: [['Data', 'Partita', 'Tipo', 'Ris.', 'Maglia', 'In campo', 'Min', 'Gol', 'Cart.']],
+    body: righe.map(r => r.riga),
+    didParseCell: d => {
+      if (d.section !== 'body') return; const c = righe[d.row.index].cls;
+      if (c === 'nc') { d.cell.styles.textColor = COL.nc; d.cell.styles.fontStyle = 'italic'; }
+      else if (d.column.index === 5) { d.cell.styles.textColor = COL[c]; d.cell.styles.fontStyle = 'bold'; }
+    },
+  });
+  doc.setFontSize(7.5); doc.setTextColor(110);
+  doc.text('Maglia 1-11 = titolare, dal 12 = panchina · minuti secondo la regola del Mister (chi subentra: 90 - minuto di ingresso + 5 di recupero)', 12, Math.min(doc.lastAutoTable.finalY + 5, doc.internal.pageSize.getHeight() - 10));
+  doc.setTextColor(30);
   if (ds.prov.length) {
     doc.autoTable({
-      startY: doc.lastAutoTable.finalY + 6, margin: { left: 12, right: 12 }, theme: 'plain', styles: { fontSize: 8 },
+      startY: doc.lastAutoTable.finalY + 10, margin: { left: 12, right: 12 }, theme: 'plain', styles: { fontSize: 8 },
       head: [['Giudice Sportivo (comunicati ufficiali)', 'CU', 'Data']], headStyles: { textColor: [170, 40, 30] },
       body: ds.prov.map(p => [p.voce, p.comunicato, dataBreve(p.dataComunicato)]),
     });
