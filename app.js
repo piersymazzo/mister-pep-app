@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.9.0';
+const VERSIONE = '1.10.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -312,6 +312,36 @@ function ruoloInPartita(p, g) {
   if (x.n <= 11) return { cls: 'tit', ruolo: (+x.min || 0) < 90 ? 'Titolare (sostituito)' : 'Titolare', x };
   if (+x.min > 0) return { cls: 'sub', ruolo: 'Subentrato', x };
   return { cls: 'pan', ruolo: 'In panchina, non entrato', x };
+}
+// minuto di ingresso e di uscita: dai cambi letti dal referto (p.cambi = [{min, esce, entra}]);
+// se mancano ma il referto è stato letto, si ricavano dai minuti con la regola del Mister (chi entra: 90 - ingresso + 5)
+function minutiInCampo(p, g) {
+  const x = p.giocatori?.[g.id]; if (!x || !(x.n > 0)) return {};
+  if ((p.cambi || []).length) { const e = p.cambi.find(k => k.entra === g.id), u = p.cambi.find(k => k.esce === g.id); return { entra: e?.min, esce: u?.min ?? (x.esp && x.n <= 11 && +x.min < 90 ? +x.min : undefined) }; }
+  if (!p.refertoLetto) return {};
+  const min = +x.min || 0;
+  if (x.n <= 11) return min > 0 && min < 90 ? { esce: min } : {};
+  return min > 0 ? { entra: Math.max(1, 95 - min) } : {};
+}
+function testoInCampo(p, g) {
+  const r = ruoloInPartita(p, g), m = minutiInCampo(p, g);
+  if (r.cls === 'tit' && m.esce) return r.x.esp ? `Titolare, espulso al ${m.esce}'` : `Titolare, esce al ${m.esce}'`;
+  if (r.cls === 'sub' && m.entra) return `Subentrato al ${m.entra}'${m.esce ? `, esce al ${m.esce}'` : ''}`;
+  return r.ruolo;
+}
+function cardCambi(p) {
+  const perMin = new Map();
+  for (const [id, x] of Object.entries(p.giocatori || {})) {
+    const g = giocatore(id); if (!g) continue; const m = minutiInCampo(p, g);
+    const voce = min => { if (!perMin.has(min)) perMin.set(min, { esce: [], entra: [], esp: [] }); return perMin.get(min); };
+    if (m.entra) voce(m.entra).entra.push(`${esc(g.nome)} (${x.n})`);
+    if (m.esce) voce(m.esce)[x.esp ? 'esp' : 'esce'].push(`${esc(g.nome)} (${x.n})`);
+  }
+  if (!perMin.size) return '';
+  const righe = [...perMin.entries()].sort((a, b) => a[0] - b[0]).map(([min, v]) => `<div class="cambio"><span class="badge">${min}'</span><span>
+    ${v.esce.length ? `<span class="esce">⬇ ${v.esce.join(', ')}</span>` : ''}${v.entra.length ? `<span class="entra">⬆ ${v.entra.join(', ')}</span>` : ''}${v.esp.length ? `<span class="esce">🟥 ${v.esp.join(', ')}</span>` : ''}</span></div>`).join('');
+  return `<div class="card"><h3>Cambi</h3>${righe}
+    ${(p.cambi || []).length ? '' : '<p class="sotto">Minuti di ingresso e uscita ricavati dai minuti giocati (regola: chi entra = 90 - minuto di ingresso + 5).</p>'}</div>`;
 }
 function statRosa(per, f) {
   return S.dati.giocatori.map(g => statGiocatore(g, per, f)).filter(r => r.g.attivo !== false || r.sed + r.conv > 0);
@@ -693,6 +723,8 @@ VISTE.partita = id => {
     <label class="campo"><textarea rows="6" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
     <p class="sotto">🎤 Detta: parla, poi premi ⏹ (o fermati). Ogni dettatura si aggiunge in fondo con l'ora, non cancella niente.</p>
   </div>
+  ${typeof cardDistinta === 'function' ? cardDistinta(p) : ''}
+  ${cardCambi(p)}
   <div class="riga"><h2>Convocati (${conv.length})</h2><span class="spazio"></span><button class="btn sec piccolo" data-act="minuti-titolari" data-id="${p.id}">90' ai titolari</button></div>
   <p class="sotto">Numero 1-11 = titolare, dal 12 = panchina. 🟨 tocca per aggiungere ammonizioni, 🟥 espulsione.</p>
   <div class="intest"><span>Giocatore</span><span>N.</span><span>Min</span><span>Gol</span><span>🟨</span><span>🟥</span><span></span></div>
@@ -1222,7 +1254,7 @@ function pdfGiocatore(g) {
   const partite = S.dati.partite.filter(p => p.data <= OGGI() && filtroTipo(p, f) && Object.keys(p.giocatori || {}).length).sort((a, b) => a.data.localeCompare(b.data));
   const conta = { tit: 0, sub: 0, pan: 0, nc: 0 }; let minTot = 0;
   const righe = partite.map(p => {
-    const { x, ruolo, cls } = ruoloInPartita(p, g), r = risultato(p), conv = !!x;
+    const { x, cls } = ruoloInPartita(p, g), r = risultato(p), conv = !!x, ruolo = testoInCampo(p, g);
     const esp = (x && x.esp) || espulsoUfficiale(g, p);
     conta[cls]++; if (conv) minTot += +x.min || 0;
     return { cls, riga: [dataBreve(p.data), p.casa ? `AVB - ${p.avversario}` : `${p.avversario} - AVB`, TIPI[p.tipo], r ? `${punteggio(p, r)} ${esito(r)}` : '',
@@ -1248,7 +1280,7 @@ function pdfGiocatore(g) {
     },
   });
   doc.setFontSize(7.5); doc.setTextColor(110);
-  doc.text('Maglia 1-11 = titolare, dal 12 = panchina · minuti secondo la regola del Mister (chi subentra: 90 - minuto di ingresso + 5 di recupero)', 12, Math.min(doc.lastAutoTable.finalY + 5, doc.internal.pageSize.getHeight() - 10));
+  doc.text('Maglia 1-11 = titolare, dal 12 = panchina · minuti secondo la regola del Mister (chi subentra: 90 - minuto di ingresso + 5 di recupero; il minuto di ingresso si ricava da qui)', 12, Math.min(doc.lastAutoTable.finalY + 5, doc.internal.pageSize.getHeight() - 10));
   doc.setTextColor(30);
   if (ds.prov.length) {
     doc.autoTable({

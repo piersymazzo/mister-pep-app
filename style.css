@@ -183,3 +183,9 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
   background: var(--verde); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; text-decoration: none; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
 .fab[hidden] { display: none !important; }
 @media (min-width: 900px) { .chat-in { bottom: 12px; } }
+
+/* cambi della partita */
+.cambio { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--bordo); font-size: 14px; }
+.cambio:last-of-type { border-bottom: 0; }
+.cambio .badge { min-width: 38px; text-align: center; }
+.cambio .esce { color: var(--ko); margin-right: 12px; } .cambio .entra { color: var(--ok); }

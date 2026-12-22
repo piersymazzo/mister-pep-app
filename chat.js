@@ -110,7 +110,7 @@ function tabellaPartiteGiocatore(g, ps) {
   if (!ps.length) return '<p class="sotto">Nessuna partita.</p>';
   return `<div class="scroll"><table class="tab chat-tab">
     <tr><th class="sx">Data</th><th class="sx">Partita</th><th>Ris.</th><th>Maglia</th><th class="sx">In campo</th><th>Min</th><th>Gol</th><th>Cart.</th></tr>
-    ${ps.map(p => { const { x, ruolo, cls } = ruoloInPartita(p, g); const esp = (x && x.esp) || espulsoUfficiale(g, p);
+    ${ps.map(p => { const { x, cls } = ruoloInPartita(p, g), ruolo = testoInCampo(p, g); const esp = (x && x.esp) || espulsoUfficiale(g, p);
       return `<tr class="r-${cls}"><td class="sx">${dataBreve(p.data)}</td><td class="sx"><a href="#partita/${p.id}">${esc(titoloPartita(p))}</a>${p.tipo !== 'campionato' ? ` <span class="badge tipo ${p.tipo}">${TIPI[p.tipo]}</span>` : ''}</td>
         <td>${risPartita(p)}</td><td>${x ? x.n : ''}</td><td class="sx ruolo">${ruolo}</td><td>${x ? (x.min || 0) + "'" : ''}</td><td>${x && x.gol ? x.gol : ''}</td>
         <td>${[x && x.amm ? '🟨'.repeat(Math.min(2, x.amm)) : '', esp ? '🟥' : ''].join('')}</td></tr>`; }).join('')}
