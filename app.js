@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.10.0';
+const VERSIONE = '1.11.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -325,6 +325,8 @@ function minutiInCampo(p, g) {
 }
 function testoInCampo(p, g) {
   const r = ruoloInPartita(p, g), m = minutiInCampo(p, g);
+  const pos = typeof ruoloModulo === 'function' ? ruoloModulo(p, g).toLowerCase() : '';
+  if (r.cls === 'tit' && pos) return `Titolare (${pos})${m.esce ? `, ${r.x.esp ? 'espulso' : 'esce'} al ${m.esce}'` : ''}`;
   if (r.cls === 'tit' && m.esce) return r.x.esp ? `Titolare, espulso al ${m.esce}'` : `Titolare, esce al ${m.esce}'`;
   if (r.cls === 'sub' && m.entra) return `Subentrato al ${m.entra}'${m.esce ? `, esce al ${m.esce}'` : ''}`;
   return r.ruolo;
@@ -724,6 +726,7 @@ VISTE.partita = id => {
     <p class="sotto">🎤 Detta: parla, poi premi ⏹ (o fermati). Ogni dettatura si aggiunge in fondo con l'ora, non cancella niente.</p>
   </div>
   ${typeof cardDistinta === 'function' ? cardDistinta(p) : ''}
+  ${typeof cardFormazione === 'function' ? cardFormazione(p) : ''}
   ${cardCambi(p)}
   <div class="riga"><h2>Convocati (${conv.length})</h2><span class="spazio"></span><button class="btn sec piccolo" data-act="minuti-titolari" data-id="${p.id}">90' ai titolari</button></div>
   <p class="sotto">Numero 1-11 = titolare, dal 12 = panchina. 🟨 tocca per aggiungere ammonizioni, 🟥 espulsione.</p>

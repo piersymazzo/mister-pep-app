@@ -189,3 +189,25 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
 .cambio:last-of-type { border-bottom: 0; }
 .cambio .badge { min-width: 38px; text-align: center; }
 .cambio .esce { color: var(--ko); margin-right: 12px; } .cambio .entra { color: var(--ok); }
+
+/* formazione sul campo */
+.formazione .moduli { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chip.on { background: var(--verde); color: #fff; border-color: var(--verde); }
+.campo-calcio { position: relative; width: 100%; max-width: 460px; margin: 8px auto 0; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden;
+  background: repeating-linear-gradient(180deg, #2e8b57 0 12.5%, #2a7f50 12.5% 25%); border: 3px solid #fff; outline: 1px solid #1e6b40; }
+.campo-calcio .linea { position: absolute; border: 2px solid rgba(255,255,255,.75); }
+.campo-calcio .area { left: 29%; width: 42%; top: -2px; height: 14%; border-top: 0; }
+.campo-calcio .area.bassa { top: auto; bottom: -2px; border-top: 2px solid rgba(255,255,255,.75); border-bottom: 0; }
+.campo-calcio .meta-campo { left: -2px; right: -2px; top: 50%; height: 0; border-width: 2px 0 0 0; }
+.campo-calcio .cerchio { left: 50%; top: 50%; width: 22%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+.gioc { position: absolute; transform: translate(-50%, -50%); text-align: center; width: 92px; }
+.gioc .maglia { position: relative; width: 40px; height: 40px; margin: 0 auto; border-radius: 50%; background: #fff; color: var(--verde); font-weight: 800; font-size: 16px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); border: 3px solid var(--oro); cursor: pointer; }
+.gioc.portiere .maglia { background: var(--oro); border-color: #fff; }
+.gioc.vuoto .maglia { background: rgba(255,255,255,.3); color: #fff; border-style: dashed; cursor: default; }
+.gioc .maglia.sel, .panchina-f .sel { outline: 3px solid #ff5a36; outline-offset: 2px; }
+.gioc .segno { position: absolute; top: -8px; right: -10px; font-size: 13px; }
+.gioc .nome { margin-top: 3px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.15; text-shadow: 0 1px 3px rgba(0,0,0,.75); }
+.panchina-f { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.panchina-f div { background: var(--verde3); border-radius: 10px; padding: 6px 9px; font-size: 13px; cursor: pointer; }
+.panchina-f b { color: var(--verde); margin-right: 6px; }

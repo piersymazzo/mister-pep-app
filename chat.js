@@ -189,8 +189,18 @@ function rispostaRisultati(per, tipo, n, avv) {
   const marcatori = p => Object.entries(p.giocatori || {}).filter(([, x]) => +x.gol > 0).map(([id, x]) => `${esc(giocatore(id)?.nome || id)}${x.gol > 1 ? ' ×' + x.gol : ''}`).join(', ');
   return `<div class="chat-card"><div class="riga" style="justify-content:space-between"><b>Risultati</b><span class="sotto">${esc(contesto(per, tipo, n, avv))}</span></div>
     <p>${b.V} vinte · ${b.N} pari · ${b.P} perse · gol ${b.gf} - ${b.gs}</p>
-    ${sel.length ? `<div class="lista">${sel.map(p => { const m = marcatori(p); return `<a class="voce tipo-${p.tipo}" href="#partita/${p.id}"><div class="princ"><b>${esc(titoloPartita(p))}</b><span class="sotto">${dataBreve(p.data)} · ${TIPI[p.tipo]}${m ? ' · ⚽ ' + m : ''}${p.autogol ? ' · autogol' : ''}</span></div>${risPartita(p)}</a>`; }).join('')}</div>` : '<p class="sotto">Nessuna partita.</p>'}
+    ${sel.length ? `<div class="lista">${sel.map(p => { const m = marcatori(p); return `<a class="voce tipo-${p.tipo}" href="#partita/${p.id}"><div class="princ"><b>${esc(titoloPartita(p))}</b><span class="sotto">${dataBreve(p.data)} · ${TIPI[p.tipo]}${p.modulo ? ' · ' + p.modulo : ''}${m ? ' · ⚽ ' + m : ''}${p.autogol ? ' · autogol' : ''}</span></div>${risPartita(p)}</a>`; }).join('')}</div>` : '<p class="sotto">Nessuna partita.</p>'}
     ${avv ? `<p class="sotto" style="margin-top:6px">${commentoAvversario(avv, OGGI()) || ''}</p>` : ''}</div>`;
+}
+function rispostaModuli(per, tipo, n, avv) {
+  let ps = S.dati.partite.filter(p => p.data <= OGGI() && p.modulo && passaTipo(p, tipo) && (!avv || stessoAvversario(p.avversario, avv)) && (n || avv || inPeriodo(p.data, per))).sort((a, b) => a.data.localeCompare(b.data));
+  if (n) ps = ps.slice(-n);
+  if (!ps.length) return '<p>Non ci sono ancora partite con il modulo salvato. Lo salvi nella partita, nella sezione Formazione.</p>';
+  const m = new Map();
+  ps.forEach(p => { const r = risultato(p); const b = m.get(p.modulo) || { V: 0, N: 0, P: 0, gf: 0, gs: 0, n: 0 }; b.n++; if (r) { b[esito(r)]++; b.gf += r.gf; b.gs += r.gs; } m.set(p.modulo, b); });
+  return `<div class="chat-card"><div class="riga" style="justify-content:space-between"><b>Moduli usati</b><span class="sotto">${esc(contesto(per, tipo, n, avv))}</span></div>
+    <div class="lista">${[...m.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, b]) => `<div class="voce"><div class="princ"><b>${k}</b><span class="sotto">${b.n} partite · ${b.V}V ${b.N}N ${b.P}P · gol ${b.gf}-${b.gs}</span></div></div>`).join('')}</div>
+    <div class="lista" style="margin-top:8px">${ps.map(p => `<a class="voce tipo-${p.tipo}" href="#partita/${p.id}"><div class="princ"><b>${esc(titoloPartita(p))}</b><span class="sotto">${dataBreve(p.data)} · ${p.modulo}</span></div>${risPartita(p)}</a>`).join('')}</div></div>`;
 }
 function rispostaDisciplina() {
   const righe = [];
@@ -221,7 +231,7 @@ function rispostaProssima() {
   return '<p>Non vedo partite in programma.</p>';
 }
 const ESEMPI = ['Statistiche di novembre di Regazzoni Daniel', 'Partite da titolare di Arizzi Marco', 'Chi ha fatto più gol in coppa?', 'Chi ha più minuti nel girone di andata?',
-  'Chi ha saltato più allenamenti a dicembre?', 'Com\'è andata con la Zognese?', 'Ultime 5 partite', 'Chi è diffidato?'];
+  'Chi ha saltato più allenamenti a dicembre?', 'Com\'è andata con la Zognese?', 'Ultime 5 partite', 'Chi è diffidato?', 'Con che modulo abbiamo giocato?'];
 function aiuto(pre) {
   return `${pre ? `<p>${pre}</p>` : ''}<p>Puoi chiedermi, per esempio:</p><div class="chips">${ESEMPI.map(e => `<button class="chip" data-act="chat-chiedi" data-q="${esc(e)}">${esc(e)}</button>`).join('')}</div>
     <p class="sotto">Capisco nomi dei giocatori e degli avversari, mesi ("a novembre", "dal 1 al 15 dicembre"), girone di andata/ritorno, "ultime 3 partite", coppa/campionato/amichevoli, titolare, panchina, minuti, gol, allenamenti, cartellini.</p>`;
@@ -244,6 +254,7 @@ function rispondi(domanda) {
   if (/prossima|prossimo impegno|quando giochiamo/.test(q)) return rispostaProssima();
   if (/diffidat|squalificat|squalific|chi salta/.test(q)) return rispostaDisciplina();
   if (/indisponib|infortunat|rientr|chi manca/.test(q)) return rispostaIndisponibili();
+  if (/\bmodul/.test(q)) return rispostaModuli(per, tipo, n, avv);
   const cl = classificaRosa(q, per, tipo, n); if (cl) return cl;
   if (avv || n || /risultat|bilancio|\bvint|\bpers[eo]\b|com' e andata|come e andata|andamento|partite/.test(q)) return rispostaRisultati(per, tipo, n, avv);
   return aiuto('Non ho capito bene la domanda.');
