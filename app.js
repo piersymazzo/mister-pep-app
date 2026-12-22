@@ -4,7 +4,7 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.11.0';
+const VERSIONE = '1.11.1';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
@@ -378,7 +378,8 @@ function render() {
   if (!S.imp.token && !LOCALE && v !== 'impostazioni') { main.innerHTML = VISTE.benvenuto(); return; }
   if (!S.dati && v !== 'impostazioni') { main.innerHTML = '<div class="vuoto">Carico i dati…</div>'; return; }
   main.innerHTML = (VISTE[v] || VISTE.home)(id);
-  window.scrollTo(0, 0);
+  // in cima solo quando si cambia schermata: dopo un tocco nella stessa pagina si resta dove si era
+  if (render.ultima !== location.hash) { render.ultima = location.hash; window.scrollTo(0, 0); }
 }
 window.addEventListener('hashchange', render);
 
