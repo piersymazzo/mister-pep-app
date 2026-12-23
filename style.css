@@ -211,3 +211,19 @@ code { background: #eef2f0; padding: 1px 5px; border-radius: 5px; }
 .panchina-f { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .panchina-f div { background: var(--verde3); border-radius: 10px; padding: 6px 9px; font-size: 13px; cursor: pointer; }
 .panchina-f b { color: var(--verde); margin-right: 6px; }
+
+/* home: prossime partite compatte, dettagli a richiesta (v1.12.0) */
+.card.prossima { margin: 0; padding: 12px 14px; }
+.card.prossima.coppa { background: #fffbf1; border-color: #f1e3bd; }
+.prossima-testa { display: flex; align-items: center; gap: 8px; }
+.prossima-testa a { flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.prossima-testa .sotto .badge { margin-left: 4px; }
+.freccia { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--bordo); background: var(--carta); color: var(--verde); font-size: 16px; cursor: pointer; }
+.prossima-dettagli { display: none; }
+.prossima.aperta .prossima-dettagli { display: block; }
+/* partita: risultato accanto al titolo, tocca per correggere */
+.titolo-partita { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ris { font: inherit; font-weight: 800; padding: 2px 12px; border-radius: 10px; border: 1px solid var(--bordo); background: var(--verde3); color: var(--verde); cursor: pointer; }
+.ris.V { background: #dcf3e5; color: var(--ok); } .ris.P { background: #fbe4e1; color: var(--ko); } .ris.N { background: #eceeed; color: #444; }
+.ris-mod { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; }
+.ris-mod input { width: 56px; text-align: center; font-size: 18px; padding: 4px; }

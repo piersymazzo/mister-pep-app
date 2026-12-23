@@ -4,11 +4,12 @@
  * salvata solo sul dispositivo. Nessun dato e' contenuto in questo codice.
  */
 'use strict';
-const VERSIONE = '1.11.2';
+const VERSIONE = '1.12.0';
 const OGGI = () => new Date().toISOString().slice(0, 10);
 const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const RUOLI = ['Portiere', 'Difensore', 'Esterno', 'Centrocampista', 'Attaccante'];
 const TIPI = { campionato: 'Campionato', coppa: 'Coppa', torneo: 'Torneo', amichevole: 'Amichevole' };
+const TURNI_COPPA = ['Girone', 'Trentaduesimi di finale', 'Sedicesimi di finale', 'Ottavi di finale', 'Quarti di finale', 'Semifinale', 'Finale'];
 const CODICI = { P: 'Presente', A: 'Assente', I: 'Infortunato', M: 'Malato' };
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -398,7 +399,7 @@ VISTE.home = () => {
   const inApp = new Set(app.filter(p => p.giornata).map(p => p.giornata + p.fase));
   const tutteProssime = [
     ...app.map(p => ({ coppa: p.tipo === 'coppa', data: p.data, avv: p.avversario, testo: `${p.casa ? 'AVB – ' + esc(p.avversario || '?') : esc(p.avversario || '?') + ' – AVB'}`,
-      sotto: [TIPI[p.tipo], p.giornata ? `${p.giornata}ª ${p.fase === 'A' ? 'andata' : 'ritorno'}` : '', p.casa ? 'in casa' : 'in trasferta'].filter(Boolean).join(' · '), link: `#partita/${p.id}` })),
+      sotto: [TIPI[p.tipo], p.tipo === 'coppa' ? p.turno : '', p.giornata ?`${p.giornata}ª ${p.fase === 'A' ? 'andata' : 'ritorno'}` : '', p.casa ? 'in casa' : 'in trasferta'].filter(Boolean).join(' · '), link: `#partita/${p.id}` })),
     ...cal.filter(c => !inApp.has(c.giornata + c.fase)).map(c => ({ data: c.data, avv: nomeBreve(eNoi(c.casa) ? c.ospite : c.casa),
       testo: `${esc(nomeBreve(c.casa))} – ${esc(nomeBreve(c.ospite))}`, sotto: `Campionato · ${c.giornata}ª ${c.fase === 'A' ? 'andata' : 'ritorno'} · ${eNoi(c.casa) ? 'in casa' : 'in trasferta'}`, fixture: c })),
   ].sort((x, y) => x.data.localeCompare(y.data));
@@ -423,15 +424,19 @@ VISTE.home = () => {
   const sq = statSquadra(periodi()[0], 'tutte');
   return `
   <h1>Ciao Mister</h1>
-  ${prossime.length ? `<h2 style="margin-top:4px">Prossime partite</h2><div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-bottom:12px">${prossime.map((x, i) => {
+  ${prossime.length ? `<h2 style="margin-top:4px">Prossime partite</h2><div class="griglia" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start;margin-bottom:12px">${prossime.map((x, i) => {
     const cl = posizioneAvv(x.avv);
-    const giorni = Math.round((new Date(x.data + 'T12:00') - new Date(oggi + 'T12:00')) / 864e5);
-    return `<a class="card" ${x.link ? `href="${x.link}"` : `href="#" data-act="apri-fixture" data-g="${x.fixture.giornata}" data-f="${x.fixture.fase}"`} style="text-decoration:none;color:inherit;margin:0">
-      <div class="sotto">${x.etichetta || (i ? 'Poi' : 'Prossima')} · ${esc(x.sotto)}</div>
-      <b style="font-size:17px">${x.testo}</b>
-      <div class="sotto">${dataLunga(x.data)} · ${giorni === 0 ? 'oggi' : giorni === 1 ? 'domani' : 'tra ' + giorni + ' giorni'}</div>
-      <div style="margin-top:6px">${cl ? `<span class="badge">${cl.pos}º${cl.nostro ? '' : ' gir. ' + cl.girone} · ${cl.pt} pt</span>` : ''}</div>
-      ${x.avv ? commentoAvversario(x.avv, x.data) : ''}</a>`; }).join('')}</div>` : ''}
+    const giorni = x.data ? Math.round((new Date(x.data + 'T12:00') - new Date(oggi + 'T12:00')) / 864e5) : null;
+    const quando = x.data ? `${dataLunga(x.data)} · ${giorni === 0 ? 'oggi' : giorni === 1 ? 'domani' : 'tra ' + giorni + ' giorni'}` : 'data da definire';
+    const sotto = x.etichetta ? `${x.etichetta} · ${x.sotto.replace(/^Coppa · /, '')}` : `${i ? 'Poi' : 'Prossima'} · ${x.sotto}`;
+    const k = x.link || `f${x.fixture.giornata}${x.fixture.fase}`, aperta = S.ui.prossimeAperte?.[k];
+    return `<div class="card prossima${x.coppa ? ' coppa' : ''}${aperta ? ' aperta' : ''}">
+      <div class="prossima-testa"><a ${x.link ? `href="${x.link}"` : `href="#" data-act="apri-fixture" data-g="${x.fixture.giornata}" data-f="${x.fixture.fase}"`}>
+        <div class="sotto">${esc(sotto)}</div>
+        <b style="font-size:17px">${x.testo}</b>
+        <div class="sotto">${quando}${cl ? ` <span class="badge">${cl.pos}º${cl.nostro ? '' : ' gir. ' + cl.girone} · ${cl.pt} pt</span>` : ''}</div></a>
+        ${x.avv ? `<button class="freccia" data-act="dettagli-prossima" data-k="${esc(k)}" aria-label="Dettagli">${aperta ? '▴' : '▾'}</button>` : ''}</div>
+      ${x.avv ? `<div class="prossima-dettagli">${commentoAvversario(x.avv, x.data)}</div>` : ''}</div>`; }).join('')}</div>` : ''}
   ${allarmi.join('')}
   <div class="griglia">
     ${pos >= 0 ? `<a class="kpi" href="#classifica" style="text-decoration:none"><b>${pos + 1}º</b><span>in classifica · ${cl[pos].pt} punti</span></a>` : ''}
@@ -693,7 +698,11 @@ VISTE.partita = id => {
   const comp = p.tipo === 'coppa' ? 'coppa' : p.tipo === 'campionato' ? 'campionato' : null;
   const squal = S.dati.giocatori.map(g => { const d = disciplina(g, p.data); return { g, sq: d.squalifiche.filter(q => q.comp === comp), diff: comp === 'coppa' ? d.diffidaCoppa : comp === 'campionato' ? d.diffida : null }; }).filter(x => x.sq.length || x.diff);
   return `<div class="riga"><a href="#partite">← Partite</a></div>
-  <h1>${esc(p.casa ? 'AVB – ' + (p.avversario || '?') : (p.avversario || '?') + ' – AVB')}</h1>
+  <h1 class="titolo-partita">${esc(p.casa ? 'AVB – ' + (p.avversario || '?') : (p.avversario || '?') + ' – AVB')}
+    ${S.ui.modRis === p.id ? `<span class="ris-mod"><input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="${p.casa ? 'gf' : 'gs'}" value="${p[p.casa ? 'gf' : 'gs'] ?? ''}" placeholder="${uff ? uff[p.casa ? 'gf' : 'gs'] : ''}"> –
+      <input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="${p.casa ? 'gs' : 'gf'}" value="${p[p.casa ? 'gs' : 'gf'] ?? ''}" placeholder="${uff ? uff[p.casa ? 'gs' : 'gf'] : ''}">
+      <button class="btn piccolo" data-act="modifica-ris" data-id="">OK</button></span>`
+    : `<button class="ris${risultato(p) ? ' ' + esito(risultato(p)) : ''}" data-act="modifica-ris" data-id="${p.id}" title="Tocca per correggere">${risultato(p) ? punteggio(p, risultato(p)).replace(/ /g, '') : '– : –'}</button>`}</h1>
   ${squal.map(x => x.sq.length ? `<div class="alert ko">🟥 ${esc(x.g.nome)}: squalificato per questa gara (${esc(x.sq[0].testo)} · ${esc(x.sq[0].nota)})</div>` : `<div class="alert medio">⚠️ ${esc(x.g.nome)} è diffidato${comp === 'coppa' ? ' in coppa' : ''}</div>`).join('')}
   <div class="card">
     <div class="due"><label class="campo">Data<input type="date" data-par="${p.id}" data-campo="data" value="${p.data}"></label>
@@ -702,22 +711,10 @@ VISTE.partita = id => {
     <label class="campo">Campo<select data-par="${p.id}" data-campo="casa"><option value="1" ${p.casa ? 'selected' : ''}>In casa</option><option value="0" ${!p.casa ? 'selected' : ''}>In trasferta</option></select></label></div>
     ${p.tipo === 'campionato' ? `<label class="campo">Giornata del calendario ufficiale<select data-par="${p.id}" data-campo="giornataFase"><option value="">—</option>
       ${fix.map(c => `<option value="${c.giornata}${c.fase}" ${p.giornata === c.giornata && p.fase === c.fase ? 'selected' : ''}>${c.giornata}ª ${c.fase === 'A' ? 'andata' : 'ritorno'} · ${dataBreve(c.data)} · ${esc(nomeBreve(c.casa))} – ${esc(nomeBreve(c.ospite))}</option>`).join('')}</select></label>` : ''}
-    <div class="due"><label class="campo">Gol fatti${uff ? ` <span class="badge ok">ufficiale ${uff.gf}</span>` : ''}<input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="gf" value="${p.gf ?? ''}" placeholder="${uff ? uff.gf : ''}"></label>
-    <label class="campo">Gol subiti${uff ? ` <span class="badge ok">ufficiale ${uff.gs}</span>` : ''}<input type="number" inputmode="numeric" min="0" data-par="${p.id}" data-campo="gs" value="${p.gs ?? ''}" placeholder="${uff ? uff.gs : ''}"></label></div>
-    ${uff ? '<p class="sotto">Il risultato ufficiale arriva dal comunicato LND: lascia vuoto per usarlo.</p>' : ''}
+    ${p.tipo === 'coppa' ? `<label class="campo">Turno di coppa<select data-par="${p.id}" data-campo="turno"><option value="">—</option>
+      ${TURNI_COPPA.map(t => `<option ${p.turno === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
   </div>
   ${schedaAvversario(p)}
-  <div class="card"><h3>Referto dell'arbitro ${(p.referti || []).length ? `<span class="badge ok">✓ ${p.referti.length} foto caricat${p.referti.length > 1 ? 'e' : 'a'}</span>` : '<span class="badge">non caricato</span>'}</h3>
-    <p class="sotto">Fotografa il referto (anche più pagine): resta archiviato con la partita e serve per aggiornare ammonizioni ed espulsioni.</p>
-    <div class="riga">${(p.referti || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Foto ${i + 1}</button>`).join('')}
-      <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}" data-doc="referti"></label></div>
-    ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
-    <h3 style="margin-top:14px">Distinta degli avversari ${(p.distinteAvv || []).length ? `<span class="badge ok">✓ caricata</span>` : '<span class="badge">non caricata</span>'}</h3>
-    <p class="sotto">Foto o PDF della loro distinta: serve per i nomi dei marcatori avversari.</p>
-    <div class="riga">${(p.distinteAvv || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Distinta ${i + 1}</button>`).join('')}
-      <label class="btn piccolo" style="cursor:pointer">📎 Carica distinta<input type="file" accept="image/*,application/pdf" multiple hidden data-referto="${p.id}" data-doc="distinteAvv"></label></div>
-    ${statoLettura(p)}
-  </div>
   ${cardMarcatoriAvv(p)}
   <div class="card"><h3>Note della partita</h3>
     <div class="campo-voce"><span>Indicazioni pre-partita (cosa dire ai ragazzi, tattica, palle inattive)</span>${bottoneDetta(p, 'indicazioni')}</div>
@@ -726,7 +723,6 @@ VISTE.partita = id => {
     <label class="campo"><textarea rows="6" data-par="${p.id}" data-campo="note">${esc(p.note || '')}</textarea></label>
     <p class="sotto">🎤 Detta: parla, poi premi ⏹ (o fermati). Ogni dettatura si aggiunge in fondo con l'ora, non cancella niente.</p>
   </div>
-  ${typeof cardDistinta === 'function' ? cardDistinta(p) : ''}
   ${typeof cardFormazione === 'function' ? cardFormazione(p) : ''}
   ${cardCambi(p)}
   <div class="riga"><h2>Convocati (${conv.length})</h2><span class="spazio"></span><button class="btn sec piccolo" data-act="minuti-titolari" data-id="${p.id}">90' ai titolari</button></div>
@@ -742,6 +738,19 @@ VISTE.partita = id => {
     <button class="x" data-act="sconvoca" data-par="${p.id}" data-pg="${g.id}" title="Togli">×</button></div>`).join('')}</div>
   <h3>Non convocati</h3>
   <div>${non.map(g => `<span class="chip" data-act="convoca" data-par="${p.id}" data-pg="${g.id}">+ ${esc(g.nome)}</span>`).join('') || '<span class="sotto">Tutta la rosa è convocata</span>'}</div>
+  <h2 style="margin-top:20px">Documenti</h2>
+  ${typeof cardDistinta === 'function' ? cardDistinta(p) : ''}
+  <div class="card"><h3>Referto dell'arbitro ${(p.referti || []).length ? `<span class="badge ok">✓ ${p.referti.length} foto caricat${p.referti.length > 1 ? 'e' : 'a'}</span>` : '<span class="badge">non caricato</span>'}</h3>
+    <p class="sotto">Fotografa il referto (anche più pagine): resta archiviato con la partita e serve per aggiornare ammonizioni ed espulsioni.</p>
+    <div class="riga">${(p.referti || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Foto ${i + 1}</button>`).join('')}
+      <label class="btn piccolo" style="cursor:pointer">📷 Aggiungi foto<input type="file" accept="image/*" capture="environment" multiple hidden data-referto="${p.id}" data-doc="referti"></label></div>
+    ${p.refertoLetto ? `<p class="sotto">✓ Cartellini aggiornati dal referto il ${dataLunga(p.refertoLetto)}</p>` : ''}
+    <h3 style="margin-top:14px">Distinta degli avversari ${(p.distinteAvv || []).length ? `<span class="badge ok">✓ caricata</span>` : '<span class="badge">non caricata</span>'}</h3>
+    <p class="sotto">Foto o PDF della loro distinta: serve per i nomi dei marcatori avversari.</p>
+    <div class="riga">${(p.distinteAvv || []).map((r, i) => `<button class="btn sec piccolo" data-act="apri-referto" data-path="${esc(r)}">📄 Distinta ${i + 1}</button>`).join('')}
+      <label class="btn piccolo" style="cursor:pointer">📎 Carica distinta<input type="file" accept="image/*,application/pdf" multiple hidden data-referto="${p.id}" data-doc="distinteAvv"></label></div>
+    ${statoLettura(p)}
+  </div>
   <p style="margin-top:20px"><button class="btn ko piccolo" data-act="elimina-partita" data-id="${p.id}">Elimina partita</button></p>`;
 };
 
@@ -948,6 +957,11 @@ const AZIONI = {
       window.open(URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: pdf ? 'application/pdf' : 'image/jpeg' })), '_blank');
     } catch (e) { avviso('Non riesco ad aprire la foto: ' + e.message); }
   },
+  'dettagli-prossima': b => {
+    const k = b.dataset.k, m = S.ui.prossimeAperte = S.ui.prossimeAperte || {}; m[k] = !m[k];
+    b.closest('.prossima').classList.toggle('aperta', m[k]); b.textContent = m[k] ? '▴' : '▾';
+  },
+  'modifica-ris': b => { S.ui.modRis = b.dataset.id || null; render(); if (S.ui.modRis) setTimeout(() => document.querySelector('.ris-mod input')?.focus(), 30); },
   'apri-fixture': b => {
     const c = nostrePartiteCalendario().find(f => f.giornata === +b.dataset.g && f.fase === b.dataset.f); if (!c) return;
     const p = { id: nuovoId('p'), data: c.data, tipo: 'campionato', giornata: c.giornata, fase: c.fase, casa: eNoi(c.casa),
